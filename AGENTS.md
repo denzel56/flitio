@@ -27,13 +27,12 @@
 |---|---|
 | Язык / UI | Kotlin + Jetpack Compose (Material3), Android-only, без Compose Multiplatform |
 | HTTP-сервер | **Ktor Server, движок CIO, ветка 3.x** |
-| minSdk / targetSdk | 23 (Android 6.0) / 36+ |
+| targetSdk | 36+ |
 | Порт | `17321`, константа в `BuildConfig.SERVER_PORT` |
 | mDNS | `NsdManager` (без сторонних библиотек), имя `dconnect-<id>` |
-| Хранилище | `MediaStore.Downloads` + `RELATIVE_PATH=Downloads/dconnect/` (API 29+), legacy-путь + `WRITE_EXTERNAL_STORAGE` (API 23–28) |
+| Хранилище | `MediaStore.Downloads` + `RELATIVE_PATH=Downloads/dconnect/`
 | JSON | `org.json` / строки. **Без kotlinx.serialization** |
 | Жизненный цикл | Foreground Service `dataSync` + idle-timer 10 мин |
-| Java-совместимость | `coreLibraryDesugaring` обязателен (API 23) |
 
 ### Запрещённые технологии — не предлагать и не добавлять
 
