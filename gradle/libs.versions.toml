@@ -1,0 +1,23 @@
+[versions]
+gradle = "9.8.0"
+kotlin = "2.4.10"
+compose-bom = "2024.12.01"
+compose = "2024.12.01"
+ktor = "3.0.3"
+desugar = "2.0.4"
+agp = "9.4.1"
+
+[libraries]
+activity-compose = "androidx.activity:activity-compose:1.9.3"
+compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "compose" }
+compose-ui = { group = "androidx.compose.ui", name = "ui" }
+compose-material3 = { group = "androidx.compose.material3", name = "material3" }
+ktor-server-core = { group = "io.ktor", name = "ktor-server-core", version.ref = "ktor" }
+ktor-server-cio = { group = "io.ktor", name = "ktor-server-cio", version.ref = "ktor" }
+desugar-jdk-libs = { group = "com.android.tools", name = "desugar_jdk_libs", version.ref = "desugar" }
+
+[bundles]
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
