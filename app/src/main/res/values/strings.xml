@@ -1,0 +1,27 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="app_name">dconnect</string>
+    <string name="server_started">dconnect is running</string>
+    <string name="server_stopped">dconnect stopped</string>
+    <string name="stop_server">Stop</string>
+    <string name="copy_address">Copy</string>
+    <string name="open_in_browser">Open in browser</string>
+    <string name="address_label">Address:</string>
+    <string name="incoming_files">To phone</string>
+    <string name="outgoing_files">From phone</string>
+    <string name="add_file">Add file from phone</string>
+    <string name="last_activity">Last activity: %1$d sec ago</string>
+    <string name="no_files">No files</string>
+    <string name="no_files_description">Drag files from PC or select from phone</string>
+    <string name="file_open">Open</string>
+    <string name="file_share">Share</string>
+    <string name="file_hide">Hide from list</string>
+    <string name="file_downloading">Downloading</string>
+    <string name="file_waiting">Waiting</string>
+    <string name="file_error">Error</string>
+    <string name="network_warning">Open to all in your Wi-Fi network. Do not use in public networks.</string>
+    <string name="reset_id_title">Reset ID</string>
+    <string name="reset_id_message">The app will restart. The old address will no longer work.</string>
+    <string name="reset_id_confirm">Reset</string>
+    <string name="reset_id_cancel">Cancel</string>
+    <string name="waiting_for_phone">Waiting for phone…</string>
+</resources>
