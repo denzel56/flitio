@@ -7,6 +7,8 @@ android {
     namespace = "com.dconnect"
     compileSdk = 34
 
+    sourceSets["main"].kotlin.srcDir("src/main/kotlin")
+
     defaultConfig {
         applicationId = "com.dconnect"
         minSdk = 34

@@ -23,7 +23,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun MainScreen(modifier: Modifier = Modifier) {
+fun MainScreen() {
     Surface {
         Text(stringResource(R.string.app_name))
     }

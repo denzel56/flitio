@@ -1,7 +1,6 @@
 [versions]
 gradle = "9.8.0"
 kotlin = "2.4.10"
-compose-bom = "2024.12.01"
 compose = "2024.12.01"
 ktor = "3.0.3"
 desugar = "2.0.4"

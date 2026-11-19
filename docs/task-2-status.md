@@ -96,10 +96,5 @@ app/src/main/res/
 
 ## Следующие шаги
 
-1. После установки SDK 36 → повысить compileSdk/targetSdk до 36
-2. Перейти к задаче #3 (ServerEngine + AppIdManager)
-
-## Следующие шаги
-
-1. После установки SDK 36 → повысить compileSdk/targetSdk до 36
+1. После установки SDK 36 → повысить compileSdk/targetSdk до 36 (см. issue #20)
 2. Перейти к задаче #3 (ServerEngine + AppIdManager)
