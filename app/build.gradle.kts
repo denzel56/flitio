@@ -45,6 +45,7 @@ dependencies {
     val composeBom = platform(libs.compose.bom)
     implementation(composeBom)
     androidTestImplementation(composeBom)
+    testImplementation(composeBom)
 
     implementation(libs.compose.ui)
     implementation(libs.compose.material3)
@@ -52,6 +53,10 @@ dependencies {
 
     implementation(libs.ktor.server.core)
     implementation(libs.ktor.server.cio)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.robolectric)
 
     coreLibraryDesugaring(libs.desugar.jdk.libs)
 }
