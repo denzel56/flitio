@@ -18,9 +18,39 @@ class AppIdManager(
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     private val random = SecureRandom()
+    private val lock = Any()
 
+    init {
+        ensureIdInitialized()
+    }
+
+    /**
+     * Ensures that an ID is initialized in SharedPreferences.
+     * Thread-safe initialization using double-checked locking.
+     */
+    private fun ensureIdInitialized() {
+        synchronized(lock) {
+            if (prefs.getString(KEY_APP_ID, null) == null) {
+                generateNewId()
+            }
+        }
+    }
+
+    /**
+     * Returns the current ID. If no ID exists, generates one.
+     * Thread-safe with lazy initialization.
+     */
     val idValue: String
-        get() = prefs.getString(KEY_APP_ID, null)?.takeIf { it.length == APP_ID_LENGTH } ?: generateNewId()
+        get() {
+            var currentId: String? = null
+            synchronized(lock) {
+                currentId = prefs.getString(KEY_APP_ID, null)
+                if (currentId == null) {
+                    currentId = generateNewId()
+                }
+            }
+            return currentId ?: throw IllegalStateException("Failed to initialize ID")
+        }
 
     /**
      * Generates a new random ID and saves it to SharedPreferences.
@@ -33,7 +63,9 @@ class AppIdManager(
                     append(CHARSET[random.nextInt(CHARSET.size)])
                 }
             }
-        prefs.edit().putString(KEY_APP_ID, newId).apply()
+        synchronized(lock) {
+            prefs.edit().putString(KEY_APP_ID, newId).apply()
+        }
         return newId
     }
 

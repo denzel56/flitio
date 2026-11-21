@@ -27,7 +27,14 @@ class AppIdManagerTest {
 
     @Test
     fun `id should be persisted and reused on next access`() {
-        val context = getContext()
+        val context = ApplicationProvider.getApplicationContext()
+        // Clear preferences before test to ensure clean state
+        context
+            .getSharedPreferences("app_id", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .apply()
+
         val manager1 = AppIdManager(context)
         val id = manager1.idValue
 
@@ -38,7 +45,14 @@ class AppIdManagerTest {
 
     @Test
     fun `resetId should generate new ID`() {
-        val manager = AppIdManager(getContext())
+        val context = ApplicationProvider.getApplicationContext()
+        context
+            .getSharedPreferences("app_id", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .apply()
+
+        val manager = AppIdManager(context)
         val originalId = manager.idValue
 
         val newId = manager.resetId()
@@ -50,7 +64,14 @@ class AppIdManagerTest {
 
     @Test
     fun `id should be thread-safe during concurrent access`() {
-        val manager = AppIdManager(getContext())
+        val context = ApplicationProvider.getApplicationContext()
+        context
+            .getSharedPreferences("app_id", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .apply()
+
+        val manager = AppIdManager(context)
         val latch = CountDownLatch(10)
         val results = mutableListOf<String>()
 
