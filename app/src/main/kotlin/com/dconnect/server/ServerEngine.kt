@@ -68,7 +68,10 @@ class ServerEngine(
      * Stop the Ktor server.
      * Releases the port.
      */
-    fun stop(gracePeriodMillis: Long = 0, timeoutMillis: Long = 30000) {
+    fun stop(
+        gracePeriodMillis: Long = 0,
+        timeoutMillis: Long = 30000,
+    ) {
         synchronized(lock) {
             server?.stop(gracePeriodMillis, timeoutMillis)
             server = null

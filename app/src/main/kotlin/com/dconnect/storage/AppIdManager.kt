@@ -43,11 +43,13 @@ class AppIdManager(
      * Thread-safe with lazy initialization and in-memory cache.
      */
     val idValue: String
-        get() = synchronized(lock) {
-            cachedId ?: prefs.getString(KEY_APP_ID, null)
-                ?.also { cachedId = it }
-                ?: generateNewIdAndCache()
-        }
+        get() =
+            synchronized(lock) {
+                cachedId ?: prefs
+                    .getString(KEY_APP_ID, null)
+                    ?.also { cachedId = it }
+                    ?: generateNewIdAndCache()
+            }
 
     /**
      * Generates a new ID and caches it atomically.
@@ -70,9 +72,10 @@ class AppIdManager(
      * Thread-safe and atomic: generation and writing happen under same lock.
      * Returns the new ID.
      */
-    fun generateNewId(): String = synchronized(lock) {
-        generateNewIdAndCache()
-    }
+    fun generateNewId(): String =
+        synchronized(lock) {
+            generateNewIdAndCache()
+        }
 
     /**
      * Resets the ID to a new random value. Should be called on ID conflict.
