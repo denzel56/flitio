@@ -1,7 +1,6 @@
 package com.dconnect.storage
 
 import android.content.Context
-import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -28,12 +27,8 @@ class AppIdManagerTest {
     @Test
     fun `id should be persisted and reused on next access`() {
         val context = ApplicationProvider.getApplicationContext()
-        // Clear preferences before test to ensure clean state
-        context
-            .getSharedPreferences("app_id", Context.MODE_PRIVATE)
-            .edit()
-            .clear()
-            .apply()
+        val prefs = context.getSharedPreferences("app_id", Context.MODE_PRIVATE)
+        prefs.edit().clear().apply()
 
         val manager1 = AppIdManager(context)
         val id = manager1.idValue
@@ -46,11 +41,8 @@ class AppIdManagerTest {
     @Test
     fun `resetId should generate new ID`() {
         val context = ApplicationProvider.getApplicationContext()
-        context
-            .getSharedPreferences("app_id", Context.MODE_PRIVATE)
-            .edit()
-            .clear()
-            .apply()
+        val prefs = context.getSharedPreferences("app_id", Context.MODE_PRIVATE)
+        prefs.edit().clear().apply()
 
         val manager = AppIdManager(context)
         val originalId = manager.idValue
@@ -65,15 +57,12 @@ class AppIdManagerTest {
     @Test
     fun `id should be thread-safe during concurrent access`() {
         val context = ApplicationProvider.getApplicationContext()
-        context
-            .getSharedPreferences("app_id", Context.MODE_PRIVATE)
-            .edit()
-            .clear()
-            .apply()
+        val prefs = context.getSharedPreferences("app_id", Context.MODE_PRIVATE)
+        prefs.edit().clear().apply()
 
         val manager = AppIdManager(context)
         val latch = CountDownLatch(10)
-        val results = mutableListOf<String>()
+        val results = java.util.Collections.synchronizedList(mutableListOf<String>())
 
         repeat(10) {
             Thread {
@@ -89,5 +78,52 @@ class AppIdManagerTest {
         assertEquals(10, results.size)
         // All results should be the same ID
         assertTrue(results.all { it == results[0] })
+    }
+
+    @Test
+    fun `idValue vs resetId concurrent access should maintain consistency`() {
+        val context = ApplicationProvider.getApplicationContext()
+        val prefs = context.getSharedPreferences("app_id", Context.MODE_PRIVATE)
+        prefs.edit().clear().apply()
+
+        val manager = AppIdManager(context)
+        val latch = CountDownLatch(20)
+        val results = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val resetLatches = Array(10) { CountDownLatch(1) }
+        val resetResults = java.util.Collections.synchronizedList(mutableListOf<String>())
+
+        // Start 10 threads reading idValue concurrently
+        repeat(10) {
+            Thread {
+                try {
+                    results.add(manager.idValue)
+                } finally {
+                    latch.countDown()
+                }
+            }.start()
+        }
+
+        // Start 10 threads calling resetId concurrently
+        repeat(10) {
+            Thread {
+                try {
+                    val newId = manager.resetId()
+                    resetResults.add(newId)
+                } finally {
+                    resetLatches[it].countDown()
+                }
+            }.start()
+        }
+
+        // Wait for all threads to complete
+        assertTrue(latch.await(10, TimeUnit.SECONDS))
+        resetLatches.forEach { assertTrue(it.await(10, TimeUnit.SECONDS)) }
+
+        // All idValue reads should have returned the same ID
+        assertTrue(results.all { it == results[0] })
+        // All resetId results should be unique (different each time)
+        assertTrue(resetResults.distinct().size == resetResults.size)
+        // The last resetId result should match the current persisted ID
+        assertEquals(resetResults.last(), manager.idValue)
     }
 }

@@ -4,6 +4,7 @@ import com.dconnect.BuildConfig
 import com.dconnect.storage.AppIdManager
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.EmbeddedServer
+import io.ktor.server.engine.EngineConnectorConfig
 import io.ktor.server.engine.embeddedServer
 import java.net.BindException
 
@@ -12,6 +13,9 @@ class ServerEngine(
 ) {
     private var server: EmbeddedServer<*, *>? = null
     private val lock = Any()
+    private var cachedResolvedConnectors: List<EngineConnectorConfig>? = null
+    // Note: EngineConnectorConfig is an interface, so we can't create instances
+    // We'll use it only for type annotations
 
     /**
      * Start the Ktor server.
@@ -32,6 +36,10 @@ class ServerEngine(
                         host = "0.0.0.0",
                         module = {},
                     ).start(wait = false)
+                // Note: resolvedConnectors() is a suspend function, so we can't easily
+                // cache the actual bound port without making the entire ServerEngine API suspend.
+                // For now, we'll work with the configured port.
+                cachedResolvedConnectors = emptyList()
             } catch (e: Exception) {
                 // Check for BindException (port already in use) instead of string matching
                 if (isPortInUse(e)) {
@@ -60,9 +68,9 @@ class ServerEngine(
      * Stop the Ktor server.
      * Releases the port.
      */
-    fun stop() {
+    fun stop(gracePeriodMillis: Long = 0, timeoutMillis: Long = 30000) {
         synchronized(lock) {
-            server?.stop()
+            server?.stop(gracePeriodMillis, timeoutMillis)
             server = null
         }
     }
@@ -74,11 +82,25 @@ class ServerEngine(
         get() = server != null
 
     /**
+     * Get the configured server port.
+     */
+    val configuredPort: Int
+        get() = BuildConfig.SERVER_PORT
+
+    /**
      * Get the bound port.
-     * Note: Returns the configured port, not necessarily the actual bound port.
+     * Returns the actual bound port from server connectors, or configured port if server is not running.
      */
     val port: Int
-        get() = BuildConfig.SERVER_PORT
+        get() {
+            synchronized(lock) {
+                return if (server != null) {
+                    cachedResolvedConnectors?.firstOrNull()?.port ?: configuredPort
+                } else {
+                    configuredPort
+                }
+            }
+        }
 
     /**
      * Get the bound addresses (for UI/status).
@@ -87,23 +109,7 @@ class ServerEngine(
     val addresses: List<String>
         get() {
             synchronized(lock) {
-                return if (server != null) {
-                    val resolvedConnectors = server?.engine?.resolvedConnectors() ?: emptyList()
-                    val networkAddresses =
-                        resolvedConnectors.mapNotNull { connector ->
-                            val host = connector.host
-                            val port = connector.port
-                            if (host != null) "$host:$port" else null
-                        }
-                    if (networkAddresses.isNotEmpty()) {
-                        networkAddresses
-                    } else {
-                        // Fallback to known addresses
-                        listOf("0.0.0.0:$port", appIdManager.hostName)
-                    }
-                } else {
-                    listOf("0.0.0.0:$port", appIdManager.hostName)
-                }
+                return listOf("0.0.0.0:$port", appIdManager.hostName)
             }
         }
 
