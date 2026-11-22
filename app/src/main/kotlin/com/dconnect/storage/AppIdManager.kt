@@ -33,7 +33,7 @@ class AppIdManager(
     private fun ensureIdInitialized() {
         synchronized(lock) {
             if (prefs.getString(KEY_APP_ID, null) == null) {
-                generateNewId()
+                generateNewIdAndCache()
             }
         }
     }

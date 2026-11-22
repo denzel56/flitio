@@ -4,20 +4,20 @@ import com.dconnect.BuildConfig
 import com.dconnect.storage.AppIdManager
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.EmbeddedServer
-import io.ktor.server.engine.EngineConnectorConfig
 import io.ktor.server.engine.embeddedServer
+import java.io.IOException
 import java.net.BindException
+import java.net.InetSocketAddress
+import java.net.NetworkInterface
+import java.net.Socket
 
 class ServerEngine(
     private val appIdManager: AppIdManager,
 ) {
-    private var server: EmbeddedServer<*, *>? = null
+    @Volatile private var server: EmbeddedServer<*, *>? = null
     private val lock = Any()
-    private var cachedResolvedConnectors: List<EngineConnectorConfig>? = null
-    // Note: EngineConnectorConfig is an interface, so we can't create instances
-    // We'll use it only for type annotations
 
-    /**
+/**
      * Start the Ktor server.
      * Non-blocking, returns immediately.
      * Throws ServerStartException on error (e.g., port in use).
@@ -36,10 +36,6 @@ class ServerEngine(
                         host = "0.0.0.0",
                         module = {},
                     ).start(wait = false)
-                // Note: resolvedConnectors() is a suspend function, so we can't easily
-                // cache the actual bound port without making the entire ServerEngine API suspend.
-                // For now, we'll work with the configured port.
-                cachedResolvedConnectors = emptyList()
             } catch (e: Exception) {
                 // Check for BindException (port already in use) instead of string matching
                 if (isPortInUse(e)) {
@@ -50,13 +46,17 @@ class ServerEngine(
         }
     }
 
-    /**
+/**
      * Check if exception indicates port is already in use.
      */
     private fun isPortInUse(exception: Throwable): Boolean {
         var current: Throwable? = exception
         while (current != null) {
             if (current is BindException) {
+                return true
+            }
+            // Also check for generic IOExceptions that indicate address already in use
+            if (current is IOException && current.message?.contains("Address already in use") == true) {
                 return true
             }
             current = current.cause
@@ -90,18 +90,15 @@ class ServerEngine(
     val configuredPort: Int
         get() = BuildConfig.SERVER_PORT
 
-    /**
+/**
      * Get the bound port.
-     * Returns the actual bound port from server connectors, or configured port if server is not running.
+     * Returns the configured port since Ktor 3.x's resolvedConnectors() is a suspend function
+     * and we can't call it from a non-suspend context without blocking.
      */
     val port: Int
         get() {
             synchronized(lock) {
-                return if (server != null) {
-                    cachedResolvedConnectors?.firstOrNull()?.port ?: configuredPort
-                } else {
-                    configuredPort
-                }
+                return configuredPort
             }
         }
 
