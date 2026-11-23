@@ -14,7 +14,7 @@ class ServerEngine(
     @Volatile private var server: EmbeddedServer<*, *>? = null
     private val lock = Any()
 
-/**
+    /**
      * Start the Ktor server.
      * Non-blocking, returns immediately.
      * Throws ServerStartException on error (e.g., port in use).
@@ -34,7 +34,7 @@ class ServerEngine(
                         module = {},
                     ).start(wait = false)
             } catch (e: Exception) {
-                // Check for BindException (port already in use) instead of string matching
+                // Check for BindException (port already in use) first, then fallback to "Address already in use" message
                 if (isPortInUse(e)) {
                     throw ServerStartException.PortInUse("Port ${BuildConfig.SERVER_PORT} is already in use", e)
                 }
@@ -43,7 +43,7 @@ class ServerEngine(
         }
     }
 
-/**
+    /**
      * Check if exception indicates port is already in use.
      */
     private fun isPortInUse(exception: Throwable): Boolean {

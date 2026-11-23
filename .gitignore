@@ -35,5 +35,5 @@ keystore.properties
 .kotlin/
 .kotlin.sessions/
 
-
+# --- Локальные артефакты агентов ---
 .pi

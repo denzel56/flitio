@@ -174,7 +174,3 @@ scripts/smoke-test.sh               — e2e проверка
 ```
 
 Доказательство, которое засчитывается как факт: вывод этих команд в PR. «Я проверил в документации» — не равно «резолвится»; нужны обе вещи.
-
-<!-- pi-harness2:rules:start -->
-- When encountering complex or repeated operations with `bash`, load the `bash-best-practices` skill.
-<!-- pi-harness2:rules:end -->
