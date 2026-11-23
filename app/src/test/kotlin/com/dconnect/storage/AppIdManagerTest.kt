@@ -20,6 +20,7 @@ class AppIdManagerTest {
         val prefs = context.getSharedPreferences("app_id", Context.MODE_PRIVATE)
         prefs.edit().clear().apply()
     }
+
     private fun getContext(): Context = ApplicationProvider.getApplicationContext()
 
     @Test
@@ -117,8 +118,10 @@ class AppIdManagerTest {
         // Each resetId result should be unique (different each time)
         assertEquals(resetResults.distinct().size, resetResults.size)
         // After all threads complete, check that cached ID matches persisted ID
-        val prefs = ApplicationProvider.getApplicationContext<Context>()
-            .getSharedPreferences("app_id", Context.MODE_PRIVATE)
+        val prefs =
+            ApplicationProvider
+                .getApplicationContext<Context>()
+                .getSharedPreferences("app_id", Context.MODE_PRIVATE)
         val persisted = prefs.getString("app_id", null)
         assertEquals(persisted, manager.idValue)
         // The initial idValue reads should be the same ID (before any resetId calls)
