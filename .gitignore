@@ -34,3 +34,6 @@ keystore.properties
 # --- Kotlin IDE artifacts ---
 .kotlin/
 .kotlin.sessions/
+
+
+.pi

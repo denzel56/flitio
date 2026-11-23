@@ -7,9 +7,6 @@ import io.ktor.server.engine.EmbeddedServer
 import io.ktor.server.engine.embeddedServer
 import java.io.IOException
 import java.net.BindException
-import java.net.InetSocketAddress
-import java.net.NetworkInterface
-import java.net.Socket
 
 class ServerEngine(
     private val appIdManager: AppIdManager,
@@ -90,28 +87,20 @@ class ServerEngine(
     val configuredPort: Int
         get() = BuildConfig.SERVER_PORT
 
-/**
+    /**
      * Get the bound port.
      * Returns the configured port since Ktor 3.x's resolvedConnectors() is a suspend function
      * and we can't call it from a non-suspend context without blocking.
      */
     val port: Int
-        get() {
-            synchronized(lock) {
-                return configuredPort
-            }
-        }
+        get() = configuredPort
 
     /**
      * Get the bound addresses (for UI/status).
      * Returns the actual network addresses where the server is bound.
      */
     val addresses: List<String>
-        get() {
-            synchronized(lock) {
-                return listOf("0.0.0.0:$port", appIdManager.hostName)
-            }
-        }
+        get() = listOf("0.0.0.0:$port", appIdManager.hostName)
 
     /**
      * Exception hierarchy for server start failures.

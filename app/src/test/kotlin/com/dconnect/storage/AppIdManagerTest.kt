@@ -121,8 +121,9 @@ class AppIdManagerTest {
 
         // Each resetId result should be unique (different each time)
         assertTrue(resetResults.distinct().size == resetResults.size)
-        // After all threads complete, the last resetId result should match the current persisted ID
-        assertEquals(resetResults.last(), manager.idValue)
+        // After all threads complete, check that cached ID matches persisted ID
+        val persisted = prefs.getString("app_id", null)
+        assertEquals(persisted, manager.idValue)
         // The initial idValue reads should be the same ID (before any resetId calls)
         if (results.isNotEmpty()) {
             // All results from before resetId calls should match the initial ID
