@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -13,6 +14,12 @@ import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 class AppIdManagerTest {
+    @Before
+    fun clearPrefs() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("app_id", Context.MODE_PRIVATE)
+        prefs.edit().clear().apply()
+    }
     private fun getContext(): Context = ApplicationProvider.getApplicationContext()
 
     @Test
@@ -27,9 +34,6 @@ class AppIdManagerTest {
     @Test
     fun `id should be persisted and reused on next access`() {
         val context = ApplicationProvider.getApplicationContext()
-        val prefs = context.getSharedPreferences("app_id", Context.MODE_PRIVATE)
-        prefs.edit().clear().apply()
-
         val manager1 = AppIdManager(context)
         val id = manager1.idValue
 
@@ -41,9 +45,6 @@ class AppIdManagerTest {
     @Test
     fun `resetId should generate new ID`() {
         val context = ApplicationProvider.getApplicationContext()
-        val prefs = context.getSharedPreferences("app_id", Context.MODE_PRIVATE)
-        prefs.edit().clear().apply()
-
         val manager = AppIdManager(context)
         val originalId = manager.idValue
 
@@ -57,9 +58,6 @@ class AppIdManagerTest {
     @Test
     fun `id should be thread-safe during concurrent access`() {
         val context = ApplicationProvider.getApplicationContext()
-        val prefs = context.getSharedPreferences("app_id", Context.MODE_PRIVATE)
-        prefs.edit().clear().apply()
-
         val manager = AppIdManager(context)
         val latch = CountDownLatch(10)
         val results = java.util.Collections.synchronizedList(mutableListOf<String>())
@@ -83,9 +81,6 @@ class AppIdManagerTest {
     @Test
     fun `idValue vs resetId concurrent access should maintain consistency`() {
         val context = ApplicationProvider.getApplicationContext()
-        val prefs = context.getSharedPreferences("app_id", Context.MODE_PRIVATE)
-        prefs.edit().clear().apply()
-
         val manager = AppIdManager(context)
         val latch = CountDownLatch(20)
         val results = java.util.Collections.synchronizedList(mutableListOf<String>())
@@ -120,8 +115,10 @@ class AppIdManagerTest {
         resetLatches.forEach { assertTrue(it.await(10, TimeUnit.SECONDS)) }
 
         // Each resetId result should be unique (different each time)
-        assertTrue(resetResults.distinct().size == resetResults.size)
+        assertEquals(resetResults.distinct().size, resetResults.size)
         // After all threads complete, check that cached ID matches persisted ID
+        val prefs = ApplicationProvider.getApplicationContext<Context>()
+            .getSharedPreferences("app_id", Context.MODE_PRIVATE)
         val persisted = prefs.getString("app_id", null)
         assertEquals(persisted, manager.idValue)
         // The initial idValue reads should be the same ID (before any resetId calls)
