@@ -12,19 +12,6 @@ import org.robolectric.RobolectricTestRunner
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
-// Import for type specification to fix inference issues
-import kotlin.Unit as UnitType
-
-private fun <T : Any> assertTrue(predicate: (T) -> Boolean): UnitType {
-    org.junit.Assert.assertTrue(predicate)
-    return Unit
-}
-
-private fun assertTrue(predicate: Boolean): UnitType {
-    org.junit.Assert.assertTrue(predicate)
-    return Unit
-}
-
 @RunWith(RobolectricTestRunner::class)
 class AppIdManagerTest {
     @Before
