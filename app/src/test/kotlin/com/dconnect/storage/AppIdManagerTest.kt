@@ -34,7 +34,7 @@ class AppIdManagerTest {
 
     @Test
     fun `id should be persisted and reused on next access`() {
-        val context = ApplicationProvider.getApplicationContext()
+        val context = ApplicationProvider.getApplicationContext<Context>()
         val manager1 = AppIdManager(context)
         val id = manager1.idValue
 
@@ -45,7 +45,7 @@ class AppIdManagerTest {
 
     @Test
     fun `resetId should generate new ID`() {
-        val context = ApplicationProvider.getApplicationContext()
+        val context = ApplicationProvider.getApplicationContext<Context>()
         val manager = AppIdManager(context)
         val originalId = manager.idValue
 
@@ -58,7 +58,7 @@ class AppIdManagerTest {
 
     @Test
     fun `id should be thread-safe during concurrent access`() {
-        val context = ApplicationProvider.getApplicationContext()
+        val context = ApplicationProvider.getApplicationContext<Context>()
         val manager = AppIdManager(context)
         val latch = CountDownLatch(10)
         val results = java.util.Collections.synchronizedList(mutableListOf<String>())
@@ -73,7 +73,8 @@ class AppIdManagerTest {
             }.start()
         }
 
-        assertTrue(latch.await(5, TimeUnit.SECONDS))
+        // 30s: Robolectric + Windows fsync make SharedPreferences.commit() slow
+        assertTrue(latch.await(30, TimeUnit.SECONDS))
         assertEquals(10, results.size)
         // All results should be the same ID
         assertTrue(results.all { it == results[0] })
@@ -81,9 +82,11 @@ class AppIdManagerTest {
 
     @Test
     fun `idValue vs resetId concurrent access should maintain consistency`() {
-        val context = ApplicationProvider.getApplicationContext()
+        val context = ApplicationProvider.getApplicationContext<Context>()
         val manager = AppIdManager(context)
-        val latch = CountDownLatch(20)
+        // Latch counts only the 10 reader threads; reset threads signal
+        // their own resetLatches below (was 20 — could never reach 0 and always failed).
+        val latch = CountDownLatch(10)
         val results = java.util.Collections.synchronizedList(mutableListOf<String>())
         val resetLatches = Array(10) { CountDownLatch(1) }
         val resetResults = java.util.Collections.synchronizedList(mutableListOf<String>())
@@ -111,9 +114,10 @@ class AppIdManagerTest {
             }.start()
         }
 
-        // Wait for all threads to complete
-        assertTrue(latch.await(10, TimeUnit.SECONDS))
-        resetLatches.forEach { assertTrue(it.await(10, TimeUnit.SECONDS)) }
+        // Wait for all threads to complete. 30s: Robolectric + Windows fsync make
+        // SharedPreferences.commit() from 10 threads slower than on a device.
+        assertTrue(latch.await(30, TimeUnit.SECONDS))
+        resetLatches.forEach { assertTrue(it.await(30, TimeUnit.SECONDS)) }
 
         // Each resetId result should be unique (different each time)
         assertEquals(resetResults.distinct().size, resetResults.size)
