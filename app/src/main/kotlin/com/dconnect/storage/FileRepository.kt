@@ -1,6 +1,5 @@
 package com.dconnect.storage
 
-import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.Context
 import android.content.SharedPreferences
@@ -13,6 +12,7 @@ import java.util.UUID
 class FileRepository(
     private val context: Context,
     private val appIdManager: AppIdManager,
+    private val storage: FileStorage = MediaStoreFileStorage(context),
 ) {
     companion object {
         private const val PREFS_NAME = "file_metadata"
@@ -22,6 +22,7 @@ class FileRepository(
         private const val DISK_NAME_PREFIX = "__"
         private const val MAX_FILE_SIZE = 2L * 1024 * 1024 * 1024 // 2 GiB
         private const val SUFFIX_RESERVE = 8 // room for the " (999)" collision suffix
+        private const val DIRECTORY_RELATIVE_PATH = "Downloads/dconnect"
         private const val DIRECTORY_LIKE_PATTERN = "Downloads/dconnect%"
 
         /**
@@ -91,8 +92,6 @@ class FileRepository(
     private val prefs: SharedPreferences =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    private val contentResolver: ContentResolver = context.contentResolver
-
     private val metadataLock = Any()
 
     /**
@@ -123,19 +122,23 @@ class FileRepository(
 
         // Insert as IS_PENDING=1, write the content, then clear the flag (Android docs:
         // only the owner sees a pending file, the flag must be cleared after writing).
-        val (fileUri, mediaStoreId) = insertPending(diskName = diskName, size = contentLength)
-        if (fileUri == null) {
-            throw FileSaveException.FileInsertFailed("Failed to insert file into MediaStore")
-        }
+        val stored =
+            storage.insertPending(
+                displayName = diskName,
+                relativePath = DIRECTORY_RELATIVE_PATH,
+                size = contentLength,
+            ) ?: throw FileSaveException.FileInsertFailed("Failed to insert file into MediaStore")
 
         try {
-            writeFileContent(fileUri, contentLength, inputStream)
-            markComplete(fileUri)
-            addFileToMetadata(id, displayName, contentLength, mediaStoreId)
+            writeFileContent(stored.uri, inputStream)
+            storage.markComplete(stored.uri)
+            addFileToMetadata(id, displayName, contentLength, stored.mediaStoreId)
             return id
         } catch (e: Exception) {
             // Clean up the partially written pending file; no metadata is recorded.
-            deleteFileFromMediaStore(fileUri)
+            // The only delete call in the codebase: the row was inserted by us seconds
+            // ago and is still incomplete — never a user file (FR-3b.4/FR-3b.6).
+            storage.delete(stored.uri)
             deleteFileFromMetadata(id)
             throw when (e) {
                 is FileSaveException -> e
@@ -201,64 +204,14 @@ class FileRepository(
     private fun generateUniqueId(): String = UUID.randomUUID().toString()
 
     /**
-     * Insert file into MediaStore Downloads directory in pending state (IS_PENDING=1).
-     * Returns the content URI and the MediaStore _ID parsed from it.
-     */
-    private fun insertPending(
-        diskName: String,
-        size: Long,
-    ): Pair<Uri?, Long> {
-        val values =
-            android.content.ContentValues().apply {
-                put(MediaStore.Downloads.DISPLAY_NAME, diskName)
-                put(MediaStore.Downloads.RELATIVE_PATH, "Downloads/dconnect")
-                put(MediaStore.Downloads.SIZE, size)
-                put(MediaStore.Downloads.MIME_TYPE, "application/octet-stream")
-                put(MediaStore.Downloads.IS_PENDING, 1)
-            }
-
-        return try {
-            val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-            val mediaStoreId =
-                if (uri != null) {
-                    ContentUris.parseId(uri)
-                } else {
-                    -1L
-                }
-            Pair(uri, mediaStoreId)
-        } catch (e: Exception) {
-            android.util.Log.w("FileRepository", "Failed to insert pending file into MediaStore", e)
-            Pair(null, -1L)
-        }
-    }
-
-    /**
-     * Mark file as complete in MediaStore (IS_PENDING=0). Only call after the content
-     * has been fully written, otherwise other apps can see an empty file.
-     */
-    private fun markComplete(uri: Uri) {
-        val values =
-            android.content.ContentValues().apply {
-                put(MediaStore.Downloads.IS_PENDING, 0)
-            }
-
-        try {
-            contentResolver.update(uri, values, null, null)
-        } catch (e: Exception) {
-            android.util.Log.w("FileRepository", "Failed to mark file as complete", e)
-        }
-    }
-
-    /**
-     * Write file content to MediaStore. Streams in 8 KB chunks and enforces the 2 GiB
+     * Write file content to the store. Streams in 8 KB chunks and enforces the 2 GiB
      * limit before the bytes reach the disk.
      */
     private fun writeFileContent(
         uri: Uri,
-        contentLength: Long,
         inputStream: () -> java.io.InputStream,
     ) {
-        contentResolver.openOutputStream(uri).use { outputStream ->
+        storage.openOutput(uri).use { outputStream ->
             if (outputStream == null) {
                 throw FileSaveException.WriteFailed("Failed to open output stream")
             }
@@ -339,7 +292,7 @@ class FileRepository(
      */
     fun getVisibleFiles(): List<FileMetadata> {
         synchronized(metadataLock) {
-            val existingIds = queryExistingIdsInDirectory()
+            val existingIds = storage.existingIdsInDirectory(DIRECTORY_LIKE_PATTERN)
             return getActiveFilesList().mapNotNull { id ->
                 getFileMetadata(id)?.takeIf { metadata ->
                     !metadata.hidden && (existingIds == null || metadata.mediaStoreId in existingIds)
@@ -347,33 +300,6 @@ class FileRepository(
             }
         }
     }
-
-    /**
-     * Query MediaStore for _IDs of the files currently present in Downloads/dconnect.
-     * Returns null when the query itself fails, so callers skip the existence filter
-     * instead of dropping the whole list on a transient error.
-     */
-    private fun queryExistingIdsInDirectory(): Set<Long>? =
-        try {
-            contentResolver
-                .query(
-                    MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                    arrayOf(MediaStore.Downloads._ID),
-                    "${MediaStore.Downloads.RELATIVE_PATH} LIKE ?",
-                    arrayOf(DIRECTORY_LIKE_PATTERN),
-                    null,
-                )?.use { cursor ->
-                    val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Downloads._ID)
-                    val ids = mutableSetOf<Long>()
-                    while (cursor.moveToNext()) {
-                        ids.add(cursor.getLong(idColumn))
-                    }
-                    ids
-                }
-        } catch (e: Exception) {
-            android.util.Log.w("FileRepository", "Failed to list Downloads/dconnect contents", e)
-            null
-        }
 
     /**
      * Stage a file for sending to the browser (spec #4: outgoing = a copy from an
@@ -392,7 +318,7 @@ class FileRepository(
         val target = File(dir, "$id$DISK_NAME_PREFIX$name")
 
         val input =
-            contentResolver.openInputStream(source)
+            storage.openInput(source)
                 ?: throw FileSaveException.WriteFailed("Cannot open source URI: $source")
 
         try {
@@ -485,19 +411,6 @@ class FileRepository(
                 .putString(KEY_FILES_LIST, updatedFilesList)
                 .remove(buildFileKey(id))
                 .commit()
-        }
-    }
-
-    /**
-     * Delete the pending MediaStore row of a file that failed to write.
-     * Only used for cleanup of our own incomplete insert — there is no API for
-     * deleting user files (FR-3b.4/3b.6).
-     */
-    private fun deleteFileFromMediaStore(uri: Uri) {
-        try {
-            contentResolver.delete(uri, null, null)
-        } catch (e: Exception) {
-            android.util.Log.w("FileRepository", "Failed to delete file from MediaStore", e)
         }
     }
 

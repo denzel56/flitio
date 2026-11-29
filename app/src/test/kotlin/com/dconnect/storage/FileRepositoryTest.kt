@@ -2,9 +2,9 @@ package com.dconnect.storage
 
 import android.content.Context
 import android.net.Uri
-import android.provider.MediaStore
 import androidx.test.core.app.ApplicationProvider
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -14,21 +14,21 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Robolectric.shadowOf
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.fakes.RoboCursor
 import java.io.ByteArrayInputStream
 import java.io.IOException
 
 @RunWith(RobolectricTestRunner::class)
 class FileRepositoryTest {
     private lateinit var context: Context
+    private lateinit var storage: FakeFileStorage
     private lateinit var fileRepository: FileRepository
 
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext<Context>()
-        fileRepository = FileRepository(context, AppIdManager(context))
+        storage = FakeFileStorage()
+        fileRepository = FileRepository(context, AppIdManager(context), storage)
         clearFileMetadata()
     }
 
@@ -175,7 +175,7 @@ class FileRepositoryTest {
         // Try to save a file that's larger than 2 GiB
         val tooLargeSize = 2L * 1024 * 1024 * 1024 + 1 // 2 GiB + 1 byte
 
-        // The early check must fire before any MediaStore insert
+        // The early check must fire before any insert reaches the store
         assertThrows(FileRepository.FileSaveException.FileTooLarge::class.java) {
             fileRepository.saveFile(
                 fileName = "large_file.bin",
@@ -183,13 +183,11 @@ class FileRepositoryTest {
                 inputStream = inputStreamOf(fileContent),
             )
         }
-        assertTrue(shadowOf(context.contentResolver).insertStatements.isEmpty())
+        assertTrue(storage.callLog.isEmpty())
     }
 
     @Test
     fun `duplicate file names get (1) suffix and the first file is kept`() {
-        val shadowResolver = shadowOf(context.contentResolver)
-
         val id1 =
             fileRepository.saveFile(
                 fileName = "duplicate.txt",
@@ -218,23 +216,21 @@ class FileRepositoryTest {
         assertTrue(visible.any { it.id == id1 })
         assertTrue(visible.any { it.id == id2 })
 
-        // Two distinct MediaStore rows with distinct disk names: <id>__<name>
-        assertEquals(2, shadowResolver.insertStatements.size)
-        assertEquals(
-            "${id1}__duplicate.txt",
-            shadowResolver.insertStatements[0].contentValues.getAsString(MediaStore.Downloads.DISPLAY_NAME),
-        )
-        assertEquals(
-            "${id2}__duplicate (1).txt",
-            shadowResolver.insertStatements[1].contentValues.getAsString(MediaStore.Downloads.DISPLAY_NAME),
-        )
-        assertNotEquals(meta1!!.mediaStoreId, meta2!!.mediaStoreId)
+        // Distinct disk names: <id>__<name>
+        val uri1 = fileRepository.getFileUri(id1)!!
+        val uri2 = fileRepository.getFileUri(id2)!!
+        assertEquals("${id1}__duplicate.txt", storage.displayName(uri1))
+        assertEquals("${id2}__duplicate (1).txt", storage.displayName(uri2))
+
+        // The first upload's content is intact — no silent overwrite
+        assertArrayEquals("first".toByteArray(), storage.contentOf(uri1))
+        assertArrayEquals("second".toByteArray(), storage.contentOf(uri2))
+        assertNotEquals(meta1.mediaStoreId, meta2.mediaStoreId)
     }
 
     @Test
-    fun `disk file name passed to MediaStore is id__sanitized-name`() {
+    fun `disk file name passed to the store is id__sanitized-name`() {
         val fileContent = "content"
-        val shadowResolver = shadowOf(context.contentResolver)
 
         val savedId =
             fileRepository.saveFile(
@@ -243,16 +239,14 @@ class FileRepositoryTest {
                 inputStream = inputStreamOf(fileContent),
             )
 
-        assertEquals(1, shadowResolver.insertStatements.size)
-        val values = shadowResolver.insertStatements[0].contentValues
-        assertEquals("${savedId}__prefixed.txt", values.getAsString(MediaStore.Downloads.DISPLAY_NAME))
-        assertEquals("Downloads/dconnect", values.getAsString(MediaStore.Downloads.RELATIVE_PATH))
+        val uri = fileRepository.getFileUri(savedId)!!
+        assertEquals("${savedId}__prefixed.txt", storage.displayName(uri))
+        assertEquals("Downloads/dconnect", storage.relativePath(uri))
     }
 
     @Test
     fun `saveFile marks pending on insert and completes only after the write`() {
         val fileContent = "content"
-        val shadowResolver = shadowOf(context.contentResolver)
 
         val savedId =
             fileRepository.saveFile(
@@ -261,27 +255,14 @@ class FileRepositoryTest {
                 inputStream = inputStreamOf(fileContent),
             )
 
-        // insert with IS_PENDING = 1
-        assertEquals(1, shadowResolver.insertStatements.size)
-        assertEquals(1, shadowResolver.insertStatements[0].contentValues.getAsInteger(MediaStore.Downloads.IS_PENDING))
-
-        // exactly one update clearing IS_PENDING, on the inserted uri, after the write
-        assertEquals(1, shadowResolver.updateStatements.size)
-        val update = shadowResolver.updateStatements[0]
-        assertEquals(0, update.contentValues.getAsInteger(MediaStore.Downloads.IS_PENDING))
-        val metadata = fileRepository.getFileMetadata(savedId)
-        val expectedUri =
-            android.content.ContentUris.withAppendedId(
-                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                metadata!!.mediaStoreId,
-            )
-        assertEquals(expectedUri, update.uri)
+        val uri = fileRepository.getFileUri(savedId)!!
+        // Journal: insert (pending) → write → markComplete; the row is no longer pending
+        assertEquals(listOf("insert", "write", "markComplete"), storage.callLog)
+        assertFalse(storage.isPending(uri))
     }
 
     @Test
     fun `failed write removes the pending file and leaves no metadata`() {
-        val shadowResolver = shadowOf(context.contentResolver)
-
         val exception =
             assertThrows(FileRepository.FileSaveException.WriteFailed::class.java) {
                 fileRepository.saveFile(
@@ -292,9 +273,9 @@ class FileRepositoryTest {
             }
         assertEquals("boom", exception.message)
 
-        // The pending MediaStore row is deleted; IS_PENDING is never cleared
-        assertEquals(1, shadowResolver.deleteStatements.size)
-        assertTrue(shadowResolver.updateStatements.isEmpty())
+        // The pending row is deleted; markComplete (IS_PENDING=0) never happens
+        assertEquals(listOf("insert", "delete"), storage.callLog)
+        assertTrue(storage.allIds().isEmpty())
 
         // No metadata recorded, nothing appears in the list
         assertTrue(fileRepository.getActiveFilesList().isEmpty())
@@ -310,23 +291,23 @@ class FileRepositoryTest {
                 contentLength = fileContent.length.toLong(),
                 inputStream = inputStreamOf(fileContent),
             )
-        val mediaStoreId = fileRepository.getFileMetadata(savedId)!!.mediaStoreId
-        val shadowResolver = shadowOf(context.contentResolver)
+        val uri = fileRepository.getFileUri(savedId)!!
 
         // The file is present in Downloads/dconnect…
-        shadowResolver.setCursor(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cursorWithIds(mediaStoreId))
         assertTrue(fileRepository.getVisibleFiles().any { it.id == savedId })
 
-        // …then the user deletes it in the file manager: the MediaStore row is gone
-        shadowResolver.setCursor(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cursorWithIds())
+        // …then the user deletes it in the file manager: the row is gone
+        storage.deleteExternally(uri)
         val visibleAfterDelete = fileRepository.getVisibleFiles() // must not throw
         assertFalse(visibleAfterDelete.any { it.id == savedId })
+
+        // Metadata survives (no crash), only the list filters it out
+        assertNotNull(fileRepository.getFileMetadata(savedId))
     }
 
     @Test
     fun `FileRepository hideFile should mark file as hidden but keep on disk`() {
         val fileContent = "Test content"
-        val shadowResolver = shadowOf(context.contentResolver)
 
         val savedId =
             fileRepository.saveFile(
@@ -334,6 +315,7 @@ class FileRepositoryTest {
                 contentLength = fileContent.length.toLong(),
                 inputStream = inputStreamOf(fileContent),
             )
+        val uri = fileRepository.getFileUri(savedId)!!
 
         // File should be visible initially
         assertTrue(fileRepository.getVisibleFiles().any { it.id == savedId })
@@ -356,9 +338,9 @@ class FileRepositoryTest {
         val hiddenMetadata = fileRepository.getFileMetadata(savedId)
         assertTrue(hiddenMetadata!!.hidden)
 
-        // Hide never touches MediaStore: no delete calls at all, so the file stays on disk
-        assertTrue(shadowResolver.deleteStatements.isEmpty())
-        // and its URI is still resolvable for the browser download endpoint
+        // Hide never touches the store: no delete calls, the file stays on disk
+        assertFalse(storage.callLog.contains("delete"))
+        assertTrue(storage.exists(uri))
         assertNotNull(fileRepository.getFileUri(savedId))
 
         // Clean up - show the file again
@@ -430,15 +412,23 @@ class FileRepositoryTest {
         assertNotNull(savedId)
         val metadata = fileRepository.getFileMetadata(savedId)
         assertNotNull(metadata)
-        // Should preserve quotes and backslashes in metadata
-        assertEquals("weird\"name.txt", metadata!!.name)
+        // The sanitizer replaces " (not allowed in file names) — and the JSON
+        // round-trip of the sanitized name must survive it
+        assertEquals("weird_name.txt", metadata!!.name)
+
+        // JSON round-trip with a quote in the name (PR #21 review: metadata must not
+        // break on special characters)
+        val json = "{\"id\":\"abc\",\"name\":\"weird\\\"name.txt\",\"size\":42,\"mediaStoreId\":7}"
+        val parsed = FileRepository.FileMetadata.fromJson(json)
+        assertNotNull(parsed)
+        assertEquals("weird\"name.txt", parsed!!.name)
+        assertEquals(7L, parsed.mediaStoreId)
     }
 
     @Test
     fun `stageOutgoing copies a content URI into cacheDir outgoing`() {
         val source = Uri.parse("content://media/external/file/42")
-        shadowOf(context.contentResolver)
-            .registerInputStream(source, ByteArrayInputStream("payload".toByteArray()))
+        storage.registerInput(source) { ByteArrayInputStream("payload".toByteArray()) }
 
         val staged = fileRepository.stageOutgoing(source, "outgoing.txt")
 
@@ -470,13 +460,9 @@ class FileRepositoryTest {
     @Test
     fun `withSuffix inserts the counter before the extension`() {
         assertEquals("report (1).pdf", FileRepository.withSuffix("report.pdf", 1))
-        assertEquals("archive (2).tar.gz", FileRepository.withSuffix("archive.tar.gz", 2))
+        // Extension = the part after the LAST dot (same rule as sanitizeFileName),
+        // so the counter goes before ".gz", not before ".tar.gz"
+        assertEquals("archive.tar (2).gz", FileRepository.withSuffix("archive.tar.gz", 2))
         assertEquals("README (3)", FileRepository.withSuffix("README", 3))
     }
-
-    private fun cursorWithIds(vararg ids: Long): RoboCursor =
-        RoboCursor().apply {
-            setColumnNames(listOf(MediaStore.Downloads._ID))
-            setResults(ids.map { arrayOf<Any?>(it) }.toTypedArray())
-        }
 }
