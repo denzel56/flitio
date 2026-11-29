@@ -19,8 +19,8 @@
 - Compose BOM: 2024.12.01
 - Ktor: 3.0.3
 - minSdk: 34
-- targetSdk: 34 (можно повысить до 36 после установки SDK)
-- compileSdk: 34 (можно повысить до 36 после установки SDK)
+- targetSdk: 36
+- compileSdk: 36
 
 ## Готовые файлы
 
