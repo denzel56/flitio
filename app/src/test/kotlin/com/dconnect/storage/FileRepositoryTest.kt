@@ -9,6 +9,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -70,6 +71,63 @@ class FileRepositoryTest {
         // Verify file is in visible files list
         val visibleFiles = fileRepository.getVisibleFiles()
         assertTrue(visibleFiles.any { it.id == savedId })
+
+        // The bytes in the store are exactly what was streamed in (PR #21 review)
+        val storedUri = fileRepository.getFileUri(savedId)!!
+        assertArrayEquals(fileContent.toByteArray(), storage.contentOf(storedUri))
+    }
+
+    @Test
+    fun `name of manually deleted file is reused without suffix`() {
+        val id1 =
+            fileRepository.saveFile(
+                fileName = "free.txt",
+                contentLength = 4L,
+                inputStream = inputStreamOf("one"),
+            )
+        val uri1 = fileRepository.getFileUri(id1)!!
+
+        // The user deletes the file in the file manager — its row is gone
+        storage.deleteExternally(uri1)
+
+        val id2 =
+            fileRepository.saveFile(
+                fileName = "free.txt",
+                contentLength = 3L,
+                inputStream = inputStreamOf("two"),
+            )
+
+        // The freed name is reused as-is — no accumulating " (1)" ghosts (PR #21 review)
+        assertEquals("free.txt", fileRepository.getFileMetadata(id2)!!.name)
+    }
+
+    @Test
+    fun `existence query failure does not empty the visible list`() {
+        val savedId =
+            fileRepository.saveFile(
+                fileName = "keep.txt",
+                contentLength = 3L,
+                inputStream = inputStreamOf("abc"),
+            )
+
+        storage.failQueries = true
+        val visible = fileRepository.getVisibleFiles()
+        assertTrue(visible.any { it.id == savedId })
+    }
+
+    @Test
+    fun `getFileUri returns null for legacy metadata without mediaStoreId`() {
+        // Records written before mediaStoreId existed parse as -1 (PR #21 review):
+        // no row to point at, so the URI must be null instead of content://…/-1
+        val prefs = context.getSharedPreferences("file_metadata", Context.MODE_PRIVATE)
+        prefs
+            .edit()
+            .putString("files_list", "legacy")
+            .putString("file_legacy", "{\"id\":\"legacy\",\"name\":\"old.txt\",\"size\":1}")
+            .commit()
+
+        assertNotNull(fileRepository.getFileMetadata("legacy"))
+        assertNull(fileRepository.getFileUri("legacy"))
     }
 
     @Test

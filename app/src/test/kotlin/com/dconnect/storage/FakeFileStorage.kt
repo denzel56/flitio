@@ -34,6 +34,9 @@ class FakeFileStorage : FileStorage {
     /** Ordered journal of storage operations. */
     val callLog = mutableListOf<String>()
 
+    /** When true, [existingIdsInDirectory] returns null — simulated query failure. */
+    var failQueries = false
+
     override fun insertPending(
         displayName: String,
         relativePath: String,
@@ -77,6 +80,7 @@ class FakeFileStorage : FileStorage {
     }
 
     override fun existingIdsInDirectory(relativePathPattern: String): Set<Long>? {
+        if (failQueries) return null
         val prefix = relativePathPattern.removeSuffix("%")
         return entries.filterValues { it.relativePath.startsWith(prefix) }.keys.toSet()
     }

@@ -22,6 +22,8 @@ class FileRepository(
         private const val DISK_NAME_PREFIX = "__"
         private const val MAX_FILE_SIZE = 2L * 1024 * 1024 * 1024 // 2 GiB
         private const val SUFFIX_RESERVE = 8 // room for the " (999)" collision suffix
+        private const val COPY_BUFFER_SIZE = 8192
+        private const val NO_MEDIA_STORE_ID = -1L
         private const val DIRECTORY_RELATIVE_PATH = "Downloads/dconnect"
         private const val DIRECTORY_LIKE_PATTERN = "Downloads/dconnect%"
 
@@ -116,8 +118,12 @@ class FileRepository(
         val nameLimit = MAX_FILENAME_LENGTH - id.length - DISK_NAME_PREFIX.length - SUFFIX_RESERVE
         val sanitizedName = sanitizeFileName(fileName, nameLimit)
 
-        // On collision add (1), (2)… instead of silently overwriting (spec #4)
-        val displayName = findUniqueDisplayName(sanitizedName)
+        // On collision add (1), (2)… instead of silently overwriting (spec #4).
+        // liveIds: one existence query per saveFile — only rows that still exist
+        // reserve their names, so a file deleted by the user in a file manager
+        // frees its name again (PR #21 review).
+        val liveIds = storage.existingIdsInDirectory(DIRECTORY_LIKE_PATTERN)
+        val displayName = findUniqueDisplayName(sanitizedName, liveIds)
         val diskName = "$id$DISK_NAME_PREFIX$displayName"
 
         // Insert as IS_PENDING=1, write the content, then clear the flag (Android docs:
@@ -168,29 +174,38 @@ class FileRepository(
     }
 
     /**
-     * Check if a display name is already taken by a file known to the repository
-     * (hidden files count: their file still exists on disk).
+     * Check if a display name is already taken by a file whose MediaStore row still
+     * exists (hidden files count: their file is still on disk; manually deleted ones
+     * free their name). [liveIds] == null (existence query failed) conservatively
+     * treats every known name as taken.
      *
      * MediaStore cannot be queried by the user-visible name here: on disk every file is
      * stored as "<id>__<name>", so DISPLAY_NAME never equals the display name. The
      * repository's own metadata is the authoritative list of names in use.
      */
-    private fun isDisplayNameTaken(displayName: String): Boolean =
+    private fun isDisplayNameTaken(
+        displayName: String,
+        liveIds: Set<Long>?,
+    ): Boolean =
         getActiveFilesList().any { id ->
-            getFileMetadata(id)?.name == displayName
+            val meta = getFileMetadata(id) ?: return@any false
+            meta.name == displayName && (liveIds == null || meta.mediaStoreId in liveIds)
         }
 
     /**
      * Find a unique display name by appending a " (1)", " (2)"… suffix on collision.
      */
-    private fun findUniqueDisplayName(baseName: String): String {
-        if (!isDisplayNameTaken(baseName)) {
+    private fun findUniqueDisplayName(
+        baseName: String,
+        liveIds: Set<Long>?,
+    ): String {
+        if (!isDisplayNameTaken(baseName, liveIds)) {
             return baseName
         }
 
         for (n in 1..999) {
             val candidate = withSuffix(baseName, n)
-            if (!isDisplayNameTaken(candidate)) {
+            if (!isDisplayNameTaken(candidate, liveIds)) {
                 return candidate
             }
         }
@@ -216,24 +231,35 @@ class FileRepository(
                 throw FileSaveException.WriteFailed("Failed to open output stream")
             }
 
-            inputStream().use { inputStream ->
-                val buffer = ByteArray(8192)
-                var bytesRead: Int
-                var totalBytesRead = 0L
-
-                while (inputStream.read(buffer).also { bytesRead = it } != -1) {
-                    // Enforce 2 GiB limit before the chunk is written
-                    if (totalBytesRead + bytesRead > MAX_FILE_SIZE) {
-                        throw FileSaveException.FileTooLarge("File exceeds $MAX_FILE_SIZE bytes limit")
-                    }
-
-                    outputStream.write(buffer, 0, bytesRead)
-                    totalBytesRead += bytesRead
-                }
-
-                outputStream.flush()
+            inputStream().use { input ->
+                copyWithLimit(input, outputStream)
             }
         }
+    }
+
+    /**
+     * Stream copy in 8 KB chunks, enforcing the 2 GiB limit before the bytes reach
+     * the destination; flushes the output on success.
+     */
+    private fun copyWithLimit(
+        src: java.io.InputStream,
+        dst: java.io.OutputStream,
+    ) {
+        val buffer = ByteArray(COPY_BUFFER_SIZE)
+        var totalBytesRead = 0L
+        var bytesRead: Int
+
+        while (src.read(buffer).also { bytesRead = it } != -1) {
+            // Enforce 2 GiB limit before the chunk is written
+            if (totalBytesRead + bytesRead > MAX_FILE_SIZE) {
+                throw FileSaveException.FileTooLarge("File exceeds $MAX_FILE_SIZE bytes limit")
+            }
+
+            dst.write(buffer, 0, bytesRead)
+            totalBytesRead += bytesRead
+        }
+
+        dst.flush()
     }
 
     /**
@@ -241,6 +267,9 @@ class FileRepository(
      */
     fun getFileUri(id: String): Uri? {
         val metadata = getFileMetadata(id) ?: return null
+        // Legacy records written before mediaStoreId existed store -1: there is no row
+        // to point at, so report "not found" instead of handing out content://…/-1.
+        if (metadata.mediaStoreId == NO_MEDIA_STORE_ID) return null
         return getFileUriById(metadata)
     }
 
@@ -324,19 +353,7 @@ class FileRepository(
         try {
             input.use { src ->
                 target.outputStream().use { dst ->
-                    val buffer = ByteArray(8192)
-                    var totalBytesRead = 0L
-                    var bytesRead: Int
-
-                    while (src.read(buffer).also { bytesRead = it } != -1) {
-                        if (totalBytesRead + bytesRead > MAX_FILE_SIZE) {
-                            throw FileSaveException.FileTooLarge("File exceeds $MAX_FILE_SIZE bytes limit")
-                        }
-                        dst.write(buffer, 0, bytesRead)
-                        totalBytesRead += bytesRead
-                    }
-
-                    dst.flush()
+                    copyWithLimit(src, dst)
                 }
             }
         } catch (e: Exception) {
