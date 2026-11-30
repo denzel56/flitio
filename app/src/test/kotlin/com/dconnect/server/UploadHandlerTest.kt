@@ -445,6 +445,8 @@ class UploadHandlerTest {
             // parameter; without it the part is read as TEXT (FormItem) and the
             // bytes cannot be recovered safely — RFC 6266 clients send both
             // parameters, which is covered by the decoding test above.
+            // If a future Ktor classifies such a part as FileItem, this test will
+            // turn red on purpose — prefer switching it to 200 + decoded name then.
             val body =
                 concat(
                     fileSection("name=\"file\"; filename*=UTF-8''%D0%BE%D1%82.txt").encodeToByteArray(),
