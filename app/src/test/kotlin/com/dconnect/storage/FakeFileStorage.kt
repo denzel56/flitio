@@ -5,6 +5,7 @@ import android.net.Uri
 import android.provider.MediaStore
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 
@@ -37,6 +38,16 @@ class FakeFileStorage : FileStorage {
     /** When true, [existingIdsInDirectory] returns null — simulated query failure. */
     var failQueries = false
 
+    /**
+     * When set, every write into an opened output stream fails with it — lets the
+     * upload handler map a failed write (e.g. ENOSPC) without a real disk.
+     * Storage methods are synchronized: the parallel-upload test drives several
+     * streams through one repository at once.
+     */
+    @Volatile
+    var writeException: IOException? = null
+
+    @Synchronized
     override fun insertPending(
         displayName: String,
         relativePath: String,
@@ -48,20 +59,33 @@ class FakeFileStorage : FileStorage {
         return FileStorage.StoredFile(uriFor(id), id)
     }
 
+    @Synchronized
     override fun openOutput(uri: Uri): OutputStream? {
         val id = idOf(uri) ?: return null
         return object : ByteArrayOutputStream() {
+            override fun write(
+                b: ByteArray,
+                off: Int,
+                len: Int,
+            ) {
+                writeException?.let { throw it }
+                super.write(b, off, len)
+            }
+
             override fun close() {
                 super.close()
                 val bytes = toByteArray()
                 if (bytes.isNotEmpty()) {
-                    callLog.add("write")
-                    entries[id]?.content = bytes
+                    synchronized(this@FakeFileStorage) {
+                        callLog.add("write")
+                        entries[id]?.content = bytes
+                    }
                 }
             }
         }
     }
 
+    @Synchronized
     override fun openInput(uri: Uri): InputStream? {
         registeredInputs[uri]?.let { return it() }
         val id = idOf(uri) ?: return null
@@ -69,6 +93,7 @@ class FakeFileStorage : FileStorage {
         return ByteArrayInputStream(content)
     }
 
+    @Synchronized
     override fun markComplete(
         uri: Uri,
         size: Long,
@@ -80,11 +105,13 @@ class FakeFileStorage : FileStorage {
         }
     }
 
+    @Synchronized
     override fun delete(uri: Uri) {
         callLog.add("delete")
         idOf(uri)?.let { entries.remove(it) }
     }
 
+    @Synchronized
     override fun existingIdsInDirectory(relativePathPattern: String): Set<Long>? {
         if (failQueries) return null
         val prefix = relativePathPattern.removeSuffix("%")
@@ -94,6 +121,7 @@ class FakeFileStorage : FileStorage {
     // ---------------------------------------------------------------- test helpers
 
     /** Provide the content of an external source URI (e.g. an OpenDocument result). */
+    @Synchronized
     fun registerInput(
         uri: Uri,
         stream: () -> InputStream,
@@ -102,22 +130,30 @@ class FakeFileStorage : FileStorage {
     }
 
     /** Simulate the user deleting the file in a file manager: row gone, nothing logged. */
+    @Synchronized
     fun deleteExternally(uri: Uri) {
         idOf(uri)?.let { entries.remove(it) }
     }
 
+    @Synchronized
     fun exists(uri: Uri): Boolean = idOf(uri)?.let { entries.containsKey(it) } == true
 
+    @Synchronized
     fun isPending(uri: Uri): Boolean = entries[idOf(uri)]?.pending == true
 
+    @Synchronized
     fun displayName(uri: Uri): String? = entries[idOf(uri)]?.displayName
 
+    @Synchronized
     fun relativePath(uri: Uri): String? = entries[idOf(uri)]?.relativePath
 
+    @Synchronized
     fun size(uri: Uri): Long? = entries[idOf(uri)]?.size
 
+    @Synchronized
     fun contentOf(uri: Uri): ByteArray? = entries[idOf(uri)]?.content
 
+    @Synchronized
     fun allIds(): Set<Long> = entries.keys.toSet()
 
     private fun uriFor(id: Long): Uri = ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, id)

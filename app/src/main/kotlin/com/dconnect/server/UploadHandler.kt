@@ -2,10 +2,14 @@ package com.dconnect.server
 
 import android.os.Environment
 import android.os.StatFs
+import android.system.ErrnoException
+import android.system.OsConstants
+import android.util.Log
 import com.dconnect.storage.FileRepository
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.MultiPartData
 import io.ktor.http.content.PartData
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.plugins.BadRequestException
@@ -20,7 +24,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.FilterInputStream
 import java.io.IOException
+import java.io.InputStream
 
 /**
  * `POST /upload` — file upload from the browser (spec #1, FR-3.1…FR-3.6, FR-3b.7).
@@ -28,14 +35,21 @@ import java.io.IOException
  * Contract:
  *  - `multipart/form-data`, a single file per request under the `file` field;
  *  - the file is streamed to [FileRepository] (never buffered whole in memory);
- *  - limits: 2 GiB → 413 `file_too_large`, no `file` field → 400 `bad_request`,
- *    free space < 2× the declared size → 507 `no_space`;
+ *  - limits: file > 2 GiB → 413 `file_too_large`, no `file` field → 400 `bad_request`,
+ *    free space below "declared size + 10%" → 507 `no_space`;
  *  - every response carries `Cache-Control: no-store`;
  *  - errors are machine-readable only: `{"error":"<snake_case>"}` plus numeric/string
- *    data (`limit_bytes`, `name`) — never a message, never free text (spec #1).
+ *    data (`limit_bytes`, `name`, `available_bytes`) — never a message, never free
+ *    text (spec #1).
+ *
+ * Free-space rule (owner review, PR #22): the pre-upload check requires
+ * `available ≥ Content-Length + 10%` instead of the original 2× — a copy of the
+ * file does not happen here, so 2× rejected uploads that would fit. For chunked
+ * requests (no `Content-Length`) the same rule is enforced while streaming by
+ * [FreeSpaceGuard], so ENOSPC is never reached either way.
  *
  * @param availableBytes free bytes of the primary external storage; injected so tests
- *   can exercise the 507 path without a real disk.
+ *   can exercise the 507 paths without a real disk.
  * @param maxFileSize per-file limit; injected so tests can exercise the 413 paths
  *   without producing a 2 GiB body. Production value: [FileRepository.MAX_FILE_SIZE].
  */
@@ -48,9 +62,12 @@ fun Routing.uploadHandler(
         val bodyLength = call.request.headers[HttpHeaders.ContentLength]?.toLongOrNull()
 
         // Fast path: the multipart body is the file plus a few hundred bytes of
-        // framing, so a body over limit + slack means the file itself is over
-        // limit — reject before reading a byte. The streaming check inside
-        // FileRepository remains authoritative for chunked or lying clients.
+        // framing, so `Content-Length > maxFileSize + slack` means the file itself
+        // is over the limit — reject before reading a byte. A body between
+        // maxFileSize and maxFileSize + slack may still hold an in-limit file
+        // (framing eats the difference), so it falls through to the exact
+        // streaming check inside FileRepository, which is authoritative for
+        // chunked or lying clients as well.
         if (bodyLength != null && bodyLength > maxFileSize + MULTIPART_OVERHEAD_SLACK) {
             return@post call.respondUploadError(
                 HttpStatusCode.PayloadTooLarge,
@@ -58,11 +75,14 @@ fun Routing.uploadHandler(
             )
         }
 
-        // FR-3b.7: not enough room for the declared size (+ the same margin) → 507.
-        // bodyLength is an upper bound of the file size, so the check is conservative.
+        // FR-3b.7: not enough room for the declared size + margin → 507.
+        // bodyLength is an upper bound of the file size, so the check is
+        // conservative by the framing size; bounded by the fast path above,
+        // so bodyLength + bodyLength / 10 cannot overflow.
         if (bodyLength != null) {
             val free = availableBytes()
-            if (free < 2 * bodyLength) {
+            val required = bodyLength + bodyLength / FREE_SPACE_MARGIN_PERCENT
+            if (free < required) {
                 return@post call.respondUploadError(
                     HttpStatusCode.InsufficientStorage,
                     uploadError("no_space").put("available_bytes", free),
@@ -70,25 +90,23 @@ fun Routing.uploadHandler(
             }
         }
 
-        var part: PartData.FileItem? = null
+        var fileItem: PartData.FileItem? = null
         val savedId: String
         try {
-            // Ktor caps file parts at 50 MiB by default — raise it above our own
-            // limit so the repository's counter (at maxFileSize) always fires first.
+            // Ktor's own per-part cap (formFieldLimit, 50 MiB by default in 3.0.3 —
+            // it limits file parts too: DefaultTransformJvm → CIOMultipartDataBase
+            // → parseMultipart(maxPartSize)) is raised above our limit so the
+            // repository's counter (at maxFileSize) always fires first.
             val multipart = call.receiveMultipart(formFieldLimit = maxFileSize + MULTIPART_LIMIT_HEADROOM)
-            var fileItem: PartData.FileItem? = null
             var fileName = ""
             while (true) {
                 val next = multipart.readPart() ?: break
-                // One file per request (FR-3.1): the first `file` field wins.
-                // Other parts are skipped and disposed by the next readPart();
-                // the found part is disposed in finally after the save.
+                // One file per request (FR-3.1): only a part named `file` is a
+                // file — anything else is skipped and disposed by the next
+                // readPart(); the found part is disposed in finally after the save.
                 if (next is PartData.FileItem && next.name == FILE_FIELD) {
                     fileItem = next
-                    fileName = next.originalFileName ?: ""
-                    part = next
-                    // Stop at the first file: the remaining body is the closing
-                    // boundary (or extra parts of a non-conforming client).
+                    fileName = itemFileName(next)
                     break
                 }
             }
@@ -101,15 +119,22 @@ fun Routing.uploadHandler(
 
             // Blocking java.io bridge (ByteReadChannel.toInputStream) on the IO
             // pool: the repository writes to MediaStore with blocking streams.
+            // FreeSpaceGuard re-checks the disk while streaming (chunked uploads
+            // have no Content-Length to pre-check against).
             savedId =
                 withContext(Dispatchers.IO) {
                     repository.saveFile(
                         fileName = fileName,
                         contentLength = bodyLength?.takeIf { it <= maxFileSize },
-                        inputStream = { item.provider().toInputStream() },
+                        inputStream = { FreeSpaceGuard(item.provider().toInputStream(), availableBytes) },
                         maxBytes = maxFileSize,
                     )
                 }
+
+            // The file is saved — consume whatever follows it: an unconsumed
+            // multipart body can leave the parser suspended and hold the socket
+            // (MultipartEvent docs). A failed drain never changes the response.
+            drainTrailingParts(multipart)
         } catch (e: CancellationException) {
             throw e
         } catch (e: FileRepository.FileSaveException) {
@@ -123,14 +148,15 @@ fun Routing.uploadHandler(
             }
             return@post call.respondUploadError(HttpStatusCode.InternalServerError, uploadError("internal_error"))
         } finally {
-            part?.dispose()
+            fileItem?.dispose()
         }
 
         val metadata =
             repository.getFileMetadata(savedId)
                 ?: return@post call.respondUploadError(HttpStatusCode.InternalServerError, uploadError("internal_error"))
 
-        // Success: id, sanitized name, actual byte count, download URL (GET /files/{id}).
+        // Success: id, sanitized name, actual byte count, download URL.
+        // The URL answers with bytes only after #11 ships GET /files/{id}.
         call.respondUpload(
             HttpStatusCode.OK,
             JSONObject()
@@ -148,7 +174,125 @@ private const val MULTIPART_OVERHEAD_SLACK = 64L * 1024
 /** Headroom above [FileRepository.MAX_FILE_SIZE] for Ktor's own per-part guard. */
 private const val MULTIPART_LIMIT_HEADROOM = 64L * 1024 * 1024
 
+/** Free space must exceed the declared size by this percent (owner review: was 2×). */
+private const val FREE_SPACE_MARGIN_PERCENT = 10L
+
+/** Streaming guard: re-check free space every 16 MiB of file content. */
+private const val FREE_SPACE_CHECK_INTERVAL = 16L * 1024 * 1024
+
 private const val FILE_FIELD = "file"
+
+private const val TAG = "UploadHandler"
+
+/**
+ * RFC 5987 extended filename: `filename*=UTF-8''pct-encoded`. Ktor 3.0.3 reads
+ * only the plain `filename` parameter in `originalFileName`, so clients that send
+ * the extended form (or prefer it over a plain fallback) are decoded here.
+ */
+private val EXTENDED_FILENAME =
+    Regex("""filename\*\s*=\s*['"]?utf-8''([^;'"]+)""", RegexOption.IGNORE_CASE)
+
+/** Resolved file name: RFC 5987 value when present, else the plain `filename`. */
+private fun itemFileName(item: PartData.FileItem): String {
+    val disposition = item.headers[HttpHeaders.ContentDisposition]
+    val extended = disposition?.let { EXTENDED_FILENAME.find(it) }?.groupValues?.get(1)
+    return if (extended != null) {
+        percentDecodeUtf8(extended)
+    } else {
+        item.originalFileName ?: ""
+    }
+}
+
+/** Percent-decode an RFC 5987 ext-value as UTF-8; invalid sequences pass through. */
+private fun percentDecodeUtf8(value: String): String {
+    if (!value.contains('%')) return value
+    val out = ByteArrayOutputStream(value.length)
+    var i = 0
+    while (i < value.length) {
+        val c = value[i]
+        if (c == '%' && i + 2 < value.length) {
+            val hi = Character.digit(value[i + 1], 16)
+            val lo = Character.digit(value[i + 2], 16)
+            if (hi >= 0 && lo >= 0) {
+                out.write((hi shl 4) or lo)
+                i += 3
+                continue
+            }
+        }
+        // Literal run up to the next valid escape
+        val start = i
+        i++
+        while (i < value.length && value[i] != '%') i++
+        out.writeBytes(value.substring(start, i).encodeToByteArray())
+    }
+    return out.toByteArray().toString(Charsets.UTF_8)
+}
+
+/**
+ * Consume the parts that follow the file so the multipart parser is not left
+ * suspended on the remaining body. Failures are swallowed: the upload already
+ * succeeded and Ktor discards whatever is left when the call completes.
+ */
+private suspend fun drainTrailingParts(multipart: MultiPartData) {
+    try {
+        while (true) {
+            val extra = multipart.readPart() ?: return
+            extra.dispose()
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        // intentionally ignored — see KDoc
+    }
+}
+
+/**
+ * Streaming free-space guard for uploads whose length is not known upfront
+ * (chunked): every [FREE_SPACE_CHECK_INTERVAL] bytes abort when
+ * `free < bytesRead / FREE_SPACE_MARGIN_PERCENT`. By the end of the stream that
+ * is the same "size + 10%" rule as the pre-upload check, and it always fires
+ * before the volume fills up completely — ENOSPC is never reached.
+ *
+ * For uploads that passed the pre-check (`free0 ≥ 1.1 × bodyLength`) this guard
+ * can never fire: `free0 − written < written / 10` requires
+ * `written > bodyLength`, which the stream cannot exceed.
+ */
+private class FreeSpaceGuard(
+    private val delegate: InputStream,
+    private val availableBytes: () -> Long,
+) : FilterInputStream(delegate) {
+    private var bytesRead = 0L
+    private var nextCheck = FREE_SPACE_CHECK_INTERVAL
+
+    override fun read(): Int {
+        val result = `in`.read()
+        if (result >= 0) onBytesRead(1)
+        return result
+    }
+
+    override fun read(
+        b: ByteArray,
+        off: Int,
+        len: Int,
+    ): Int {
+        val n = `in`.read(b, off, len)
+        if (n > 0) onBytesRead(n.toLong())
+        return n
+    }
+
+    private fun onBytesRead(count: Long) {
+        bytesRead += count
+        if (bytesRead < nextCheck) return
+        nextCheck = bytesRead + FREE_SPACE_CHECK_INTERVAL
+        val free = availableBytes()
+        if (free < bytesRead / FREE_SPACE_MARGIN_PERCENT) {
+            throw UploadNoSpaceException()
+        }
+    }
+}
+
+/** Thrown by [FreeSpaceGuard]; mapped to 507 `no_space` through WriteFailed. */
+private class UploadNoSpaceException : IOException("free space below the required margin")
 
 /** `Cache-Control: no-store` + JSON body — for both success and error answers. */
 private suspend fun ApplicationCall.respondUpload(
@@ -184,7 +328,8 @@ private fun FileRepository.FileSaveException.toUploadError(
         }
 
         is FileRepository.FileSaveException.WriteFailed -> {
-            if (isNoSpace()) {
+            if (hasNoSpaceCause()) {
+                Log.w(TAG, "upload: write failed: no space left", this)
                 HttpStatusCode.InsufficientStorage to uploadError("no_space").put("available_bytes", availableBytes())
             } else {
                 HttpStatusCode.InternalServerError to uploadError("storage_unavailable")
@@ -192,24 +337,46 @@ private fun FileRepository.FileSaveException.toUploadError(
         }
 
         is FileRepository.FileSaveException.InvalidFileName -> {
-            HttpStatusCode.InternalServerError to uploadError("internal_error")
+            // 999 name collisions — the request cannot be accepted as-is; the spec
+            // has no 409, and a 500 would tell the client the server is broken.
+            HttpStatusCode.BadRequest to uploadError("bad_request")
         }
     }
 
-/** Best-effort ENOSPC detection: the cause message is English on Android/libcore. */
-private fun Throwable.isNoSpace(): Boolean {
+/**
+ * Detect "no space left" without relying on a single source: the guard's own
+ * exception, the errno on `ErrnoException`, and the libcore message as a last
+ * resort (English, but errno is not propagated through MediaStore streams).
+ */
+private fun Throwable.hasNoSpaceCause(): Boolean {
     var current: Throwable? = this
     while (current != null) {
-        val message = current.message.orEmpty()
-        if (message.contains("No space left") || message.contains("ENOSPC")) return true
+        when {
+            current is UploadNoSpaceException -> {
+                return true
+            }
+
+            current is ErrnoException && current.errno == OsConstants.ENOSPC -> {
+                return true
+            }
+
+            else -> {
+                val message = current.message.orEmpty()
+                if (message.contains("No space left") || message.contains("ENOSPC")) return true
+            }
+        }
         current = current.cause
     }
     return false
 }
 
 /**
- * Free bytes where `Downloads/dconnect/` lives. When the value cannot be read the
- * upload is not blocked — a real ENOSPC surfaces later as `no_space` (507).
+ * Free bytes of the volume that holds `Downloads/dconnect/` (MediaStore.Downloads
+ * lives on the primary external volume — StatFs is per-volume, so any path on that
+ * volume reports the same numbers).
+ *
+ * When the value cannot be read the upload is not blocked — a real ENOSPC is
+ * caught by [FreeSpaceGuard] while streaming.
  */
 @Suppress("DEPRECATION")
 private fun primaryStorageAvailableBytes(): Long =
@@ -217,5 +384,6 @@ private fun primaryStorageAvailableBytes(): Long =
         val stat = StatFs(Environment.getExternalStorageDirectory().path)
         stat.availableBlocksLong * stat.blockSizeLong
     } catch (e: Exception) {
+        Log.w(TAG, "cannot read free space; pre-upload check skipped", e)
         Long.MAX_VALUE
     }
