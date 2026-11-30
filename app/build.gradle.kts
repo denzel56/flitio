@@ -5,14 +5,14 @@ plugins {
 
 android {
     namespace = "com.dconnect"
-    compileSdk = 34
+    compileSdk = 36
 
     sourceSets["main"].kotlin.srcDir("src/main/kotlin")
 
     defaultConfig {
         applicationId = "com.dconnect"
         minSdk = 34
-        targetSdk = 34
+        targetSdk = 36
         versionCode = 1
         versionName = "1.0"
         buildConfigField("int", "SERVER_PORT", "17321")
@@ -21,6 +21,10 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
     }
 
     compileOptions {

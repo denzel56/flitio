@@ -1,0 +1,123 @@
+package com.dconnect.storage
+
+import android.content.ContentUris
+import android.net.Uri
+import android.provider.MediaStore
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.io.OutputStream
+
+/**
+ * In-memory [FileStorage] for unit tests: no Robolectric shadow MediaStore involved.
+ *
+ * Rows use the same URI shape as production (content://media/external/downloads/<id>)
+ * so [com.dconnect.storage.FileRepository.getFileUri] works unchanged. Supports the
+ * scenarios PR #21 review asked for:
+ *  - [callLog] — ordered journal: "insert" → "write" → "markComplete" / "delete";
+ *  - [deleteExternally] — simulates the user deleting the file in a file manager;
+ *  - [contentOf] — verifies that a collision never overwrote the first upload.
+ */
+class FakeFileStorage : FileStorage {
+    private class Entry(
+        val displayName: String,
+        val relativePath: String,
+        val size: Long,
+        var pending: Boolean,
+        var content: ByteArray = ByteArray(0),
+    )
+
+    private val entries = LinkedHashMap<Long, Entry>()
+    private var nextId = 1L
+    private val registeredInputs = HashMap<Uri, () -> InputStream>()
+
+    /** Ordered journal of storage operations. */
+    val callLog = mutableListOf<String>()
+
+    /** When true, [existingIdsInDirectory] returns null — simulated query failure. */
+    var failQueries = false
+
+    override fun insertPending(
+        displayName: String,
+        relativePath: String,
+        size: Long,
+    ): FileStorage.StoredFile? {
+        callLog.add("insert")
+        val id = nextId++
+        entries[id] = Entry(displayName, relativePath, size, pending = true)
+        return FileStorage.StoredFile(uriFor(id), id)
+    }
+
+    override fun openOutput(uri: Uri): OutputStream? {
+        val id = idOf(uri) ?: return null
+        return object : ByteArrayOutputStream() {
+            override fun close() {
+                super.close()
+                val bytes = toByteArray()
+                if (bytes.isNotEmpty()) {
+                    callLog.add("write")
+                    entries[id]?.content = bytes
+                }
+            }
+        }
+    }
+
+    override fun openInput(uri: Uri): InputStream? {
+        registeredInputs[uri]?.let { return it() }
+        val id = idOf(uri) ?: return null
+        val content = entries[id]?.content ?: return null
+        return ByteArrayInputStream(content)
+    }
+
+    override fun markComplete(uri: Uri) {
+        callLog.add("markComplete")
+        entries[idOf(uri)]?.pending = false
+    }
+
+    override fun delete(uri: Uri) {
+        callLog.add("delete")
+        idOf(uri)?.let { entries.remove(it) }
+    }
+
+    override fun existingIdsInDirectory(relativePathPattern: String): Set<Long>? {
+        if (failQueries) return null
+        val prefix = relativePathPattern.removeSuffix("%")
+        return entries.filterValues { it.relativePath.startsWith(prefix) }.keys.toSet()
+    }
+
+    // ---------------------------------------------------------------- test helpers
+
+    /** Provide the content of an external source URI (e.g. an OpenDocument result). */
+    fun registerInput(
+        uri: Uri,
+        stream: () -> InputStream,
+    ) {
+        registeredInputs[uri] = stream
+    }
+
+    /** Simulate the user deleting the file in a file manager: row gone, nothing logged. */
+    fun deleteExternally(uri: Uri) {
+        idOf(uri)?.let { entries.remove(it) }
+    }
+
+    fun exists(uri: Uri): Boolean = idOf(uri)?.let { entries.containsKey(it) } == true
+
+    fun isPending(uri: Uri): Boolean = entries[idOf(uri)]?.pending == true
+
+    fun displayName(uri: Uri): String? = entries[idOf(uri)]?.displayName
+
+    fun relativePath(uri: Uri): String? = entries[idOf(uri)]?.relativePath
+
+    fun contentOf(uri: Uri): ByteArray? = entries[idOf(uri)]?.content
+
+    fun allIds(): Set<Long> = entries.keys.toSet()
+
+    private fun uriFor(id: Long): Uri = ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, id)
+
+    private fun idOf(uri: Uri): Long? =
+        try {
+            ContentUris.parseId(uri)
+        } catch (e: Exception) {
+            null
+        }
+}
