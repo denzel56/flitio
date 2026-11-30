@@ -48,14 +48,16 @@ class MediaStoreFileStorageTest {
     }
 
     @Test
-    fun `markComplete clears IS_PENDING on the inserted uri`() {
+    fun `markComplete clears IS_PENDING and records the actual size`() {
         val stored = storage.insertPending("x.bin", "Downloads/dconnect", 1L)!!
-        storage.markComplete(stored.uri)
+        storage.markComplete(stored.uri, 42L)
 
         val shadowResolver = shadowOf(context.contentResolver)
         assertEquals(1, shadowResolver.updateStatements.size)
         val update = shadowResolver.updateStatements[0]
         assertEquals(0, update.contentValues.getAsInteger(MediaStore.Downloads.IS_PENDING))
+        // The insert could only carry an estimate; the streaming write knows the real size
+        assertEquals(42L, update.contentValues.getAsLong(MediaStore.Downloads.SIZE))
         assertEquals(stored.uri, update.uri)
     }
 
