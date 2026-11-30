@@ -20,7 +20,9 @@ class FileRepository(
         private const val FILES_SEPARATOR = ","
         private const val MAX_FILENAME_LENGTH = 255
         private const val DISK_NAME_PREFIX = "__"
-        private const val MAX_FILE_SIZE = 2L * 1024 * 1024 * 1024 // 2 GiB
+
+        /** Hard per-file limit (spec #1): 2 GiB. */
+        internal const val MAX_FILE_SIZE = 2L * 1024 * 1024 * 1024 // 2 GiB
         private const val SUFFIX_RESERVE = 8 // room for the " (999)" collision suffix
         private const val COPY_BUFFER_SIZE = 8192
         private const val NO_MEDIA_STORE_ID = -1L
@@ -99,16 +101,22 @@ class FileRepository(
     /**
      * Save a file to the device's Downloads/dconnect directory.
      * Returns the unique file ID.
+     *
+     * @param contentLength declared size of the file in bytes, or null when the caller
+     *   cannot know it upfront (a streamed HTTP upload only learns the exact size while
+     *   writing). A declared size above [maxBytes] is rejected before any store access.
+     * @param maxBytes per-file limit; the streaming copy enforces it on the actual bytes.
      */
     fun saveFile(
         fileName: String,
-        contentLength: Long,
+        contentLength: Long?,
         inputStream: () -> java.io.InputStream,
+        maxBytes: Long = MAX_FILE_SIZE,
     ): String {
-        // Validate file size before any operations — the caller can answer 413
-        // without touching MediaStore at all.
-        if (contentLength > MAX_FILE_SIZE) {
-            throw FileSaveException.FileTooLarge("File exceeds $MAX_FILE_SIZE bytes limit")
+        // Validate the declared size before any operations — the caller can answer 413
+        // without touching MediaStore at all. Unknown size (null) is enforced while streaming.
+        if (contentLength != null && contentLength > maxBytes) {
+            throw FileSaveException.FileTooLarge("File exceeds $maxBytes bytes limit")
         }
 
         val id = generateUniqueId()
@@ -128,17 +136,19 @@ class FileRepository(
 
         // Insert as IS_PENDING=1, write the content, then clear the flag (Android docs:
         // only the owner sees a pending file, the flag must be cleared after writing).
+        // SIZE can only be an estimate here — the real size arrives with the streaming
+        // write and is published in markComplete below.
         val stored =
             storage.insertPending(
                 displayName = diskName,
                 relativePath = DIRECTORY_RELATIVE_PATH,
-                size = contentLength,
+                size = contentLength ?: 0L,
             ) ?: throw FileSaveException.FileInsertFailed("Failed to insert file into MediaStore")
 
         try {
-            writeFileContent(stored.uri, inputStream)
-            storage.markComplete(stored.uri)
-            addFileToMetadata(id, displayName, contentLength, stored.mediaStoreId)
+            val actualSize = writeFileContent(stored.uri, inputStream, maxBytes)
+            storage.markComplete(stored.uri, actualSize)
+            addFileToMetadata(id, displayName, actualSize, stored.mediaStoreId)
             return id
         } catch (e: Exception) {
             // Clean up the partially written pending file; no metadata is recorded.
@@ -219,40 +229,38 @@ class FileRepository(
     private fun generateUniqueId(): String = UUID.randomUUID().toString()
 
     /**
-     * Write file content to the store. Streams in 8 KB chunks and enforces the 2 GiB
-     * limit before the bytes reach the disk.
+     * Write file content to the store. Streams in 8 KB chunks and enforces [maxBytes]
+     * before the bytes reach the disk. Returns the number of bytes actually written —
+     * the authoritative size for metadata and MediaStore.
      */
     private fun writeFileContent(
         uri: Uri,
         inputStream: () -> java.io.InputStream,
-    ) {
-        storage.openOutput(uri).use { outputStream ->
-            if (outputStream == null) {
-                throw FileSaveException.WriteFailed("Failed to open output stream")
-            }
-
+        maxBytes: Long,
+    ): Long =
+        storage.openOutput(uri)?.use { outputStream ->
             inputStream().use { input ->
-                copyWithLimit(input, outputStream)
+                copyWithLimit(input, outputStream, maxBytes)
             }
-        }
-    }
+        } ?: throw FileSaveException.WriteFailed("Failed to open output stream")
 
     /**
-     * Stream copy in 8 KB chunks, enforcing the 2 GiB limit before the bytes reach
-     * the destination; flushes the output on success.
+     * Stream copy in 8 KB chunks, enforcing [maxBytes] before the bytes reach
+     * the destination; flushes the output on success and returns the total copied.
      */
     private fun copyWithLimit(
         src: java.io.InputStream,
         dst: java.io.OutputStream,
-    ) {
+        maxBytes: Long = MAX_FILE_SIZE,
+    ): Long {
         val buffer = ByteArray(COPY_BUFFER_SIZE)
         var totalBytesRead = 0L
         var bytesRead: Int
 
         while (src.read(buffer).also { bytesRead = it } != -1) {
-            // Enforce 2 GiB limit before the chunk is written
-            if (totalBytesRead + bytesRead > MAX_FILE_SIZE) {
-                throw FileSaveException.FileTooLarge("File exceeds $MAX_FILE_SIZE bytes limit")
+            // Enforce the limit before the chunk is written
+            if (totalBytesRead + bytesRead > maxBytes) {
+                throw FileSaveException.FileTooLarge("File exceeds $maxBytes bytes limit")
             }
 
             dst.write(buffer, 0, bytesRead)
@@ -260,6 +268,7 @@ class FileRepository(
         }
 
         dst.flush()
+        return totalBytesRead
     }
 
     /**

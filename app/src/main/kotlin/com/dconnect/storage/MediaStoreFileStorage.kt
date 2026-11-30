@@ -47,10 +47,16 @@ class MediaStoreFileStorage(
 
     override fun openInput(uri: Uri): InputStream? = contentResolver.openInputStream(uri)
 
-    override fun markComplete(uri: Uri) {
+    override fun markComplete(
+        uri: Uri,
+        size: Long,
+    ) {
         val values =
             android.content.ContentValues().apply {
                 put(MediaStore.Downloads.IS_PENDING, 0)
+                // The insert could only carry an estimate (the upload is streamed,
+                // the exact size is known after the write) — publish the real size.
+                put(MediaStore.Downloads.SIZE, size)
             }
 
         try {

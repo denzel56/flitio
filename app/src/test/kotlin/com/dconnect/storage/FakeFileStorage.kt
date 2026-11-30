@@ -22,7 +22,7 @@ class FakeFileStorage : FileStorage {
     private class Entry(
         val displayName: String,
         val relativePath: String,
-        val size: Long,
+        var size: Long,
         var pending: Boolean,
         var content: ByteArray = ByteArray(0),
     )
@@ -69,9 +69,15 @@ class FakeFileStorage : FileStorage {
         return ByteArrayInputStream(content)
     }
 
-    override fun markComplete(uri: Uri) {
+    override fun markComplete(
+        uri: Uri,
+        size: Long,
+    ) {
         callLog.add("markComplete")
-        entries[idOf(uri)]?.pending = false
+        entries[idOf(uri)]?.let {
+            it.pending = false
+            it.size = size
+        }
     }
 
     override fun delete(uri: Uri) {
@@ -107,6 +113,8 @@ class FakeFileStorage : FileStorage {
     fun displayName(uri: Uri): String? = entries[idOf(uri)]?.displayName
 
     fun relativePath(uri: Uri): String? = entries[idOf(uri)]?.relativePath
+
+    fun size(uri: Uri): Long? = entries[idOf(uri)]?.size
 
     fun contentOf(uri: Uri): ByteArray? = entries[idOf(uri)]?.content
 

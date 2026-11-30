@@ -35,9 +35,14 @@ interface FileStorage {
     fun openInput(uri: Uri): InputStream?
 
     /**
-     * Clear IS_PENDING — only after the content has been fully written.
+     * Clear IS_PENDING and record the final size — only after the content has been
+     * fully written. The exact size exists only once the streaming write finishes
+     * (the HTTP layer cannot know it upfront), so it is passed here.
      */
-    fun markComplete(uri: Uri)
+    fun markComplete(
+        uri: Uri,
+        size: Long,
+    )
 
     /**
      * Delete a row. Only for cleaning up our own failed insert — never a method

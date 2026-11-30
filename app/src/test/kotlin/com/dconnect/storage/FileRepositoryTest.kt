@@ -245,6 +245,40 @@ class FileRepositoryTest {
     }
 
     @Test
+    fun `metadata and store record the actual written size, not the declared one`() {
+        // A streamed HTTP upload cannot know the file size upfront: the declared
+        // value is only an upper-bound hint (multipart framing makes it larger
+        // than the file), the authoritative size is what was actually written.
+        val savedId =
+            fileRepository.saveFile(
+                fileName = "streamed.bin",
+                contentLength = 1000L,
+                inputStream = inputStreamOf("abc"),
+            )
+
+        val metadata = fileRepository.getFileMetadata(savedId)
+        assertEquals(3L, metadata!!.size)
+
+        val uri = fileRepository.getFileUri(savedId)!!
+        assertEquals(3L, storage.size(uri))
+    }
+
+    @Test
+    fun `unknown declared size (null) still streams and records actual bytes`() {
+        val savedId =
+            fileRepository.saveFile(
+                fileName = "chunked.bin",
+                contentLength = null,
+                inputStream = inputStreamOf("1234567890"),
+            )
+
+        val metadata = fileRepository.getFileMetadata(savedId)
+        assertEquals(10L, metadata!!.size)
+        assertEquals(10L, storage.size(fileRepository.getFileUri(savedId)!!))
+        assertEquals(listOf("insert", "write", "markComplete"), storage.callLog)
+    }
+
+    @Test
     fun `duplicate file names get (1) suffix and the first file is kept`() {
         val id1 =
             fileRepository.saveFile(
