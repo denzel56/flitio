@@ -417,6 +417,51 @@ class UploadHandlerTest {
         }
 
     @Test
+    fun `streaming guard aborts a chunked upload when space runs out`() =
+        startServer {
+            // No Content-Length → the pre-check never runs; the guard's first look
+            // happens after FREE_SPACE_CHECK_INTERVAL (16 MiB) of file content,
+            // where `free(10) < bytesRead / 10` already holds → 507 no_space.
+            available = 10L
+            val size = 17L * 1024 * 1024
+            val head = fileSection("name=\"file\"; filename=\"huge.bin\"").encodeToByteArray()
+            val tail = endBoundaryWithCrlf().encodeToByteArray()
+            val body = MultipartStreamContent(head, size, tail, contentLength = null, fill = 0)
+
+            val response = client.post("/upload") { setBody(body) }
+
+            assertEquals(507, response.status.value)
+            val json = JSONObject(response.bodyAsText())
+            assertEquals("no_space", json.getString("error"))
+            // The partial pending file was cleaned up, metadata was never recorded
+            assertTrue(storage.allIds().isEmpty())
+            assertTrue(repository.getActiveFilesList().isEmpty())
+        }
+
+    @Test
+    fun `filename star without a plain filename answers 400`() =
+        startServer {
+            // Ktor 3.0.3 classifies a part as a file only by the plain `filename`
+            // parameter; without it the part is read as TEXT (FormItem) and the
+            // bytes cannot be recovered safely — RFC 6266 clients send both
+            // parameters, which is covered by the decoding test above.
+            val body =
+                concat(
+                    fileSection("name=\"file\"; filename*=UTF-8''%D0%BE%D1%82.txt").encodeToByteArray(),
+                    "data".toByteArray(),
+                    "\r\n".encodeToByteArray(),
+                    endBoundary().encodeToByteArray(),
+                )
+
+            val response = client.upload(BOUNDARY, body)
+
+            assertEquals(400, response.status.value)
+            val json = JSONObject(response.bodyAsText())
+            assertEquals("bad_request", json.getString("error"))
+            assertTrue(storage.allIds().isEmpty())
+        }
+
+    @Test
     fun `empty file is accepted with size zero`() =
         startServer {
             val (boundary, body) = fileBody("empty.txt", ByteArray(0))

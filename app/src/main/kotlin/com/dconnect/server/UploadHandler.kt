@@ -19,9 +19,11 @@ import io.ktor.server.response.header
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.Routing
 import io.ktor.server.routing.post
+import io.ktor.utils.io.discard
 import io.ktor.utils.io.jvm.javaio.toInputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -44,9 +46,12 @@ import java.io.InputStream
  *
  * Free-space rule (owner review, PR #22): the pre-upload check requires
  * `available ≥ Content-Length + 10%` instead of the original 2× — a copy of the
- * file does not happen here, so 2× rejected uploads that would fit. For chunked
- * requests (no `Content-Length`) the same rule is enforced while streaming by
- * [FreeSpaceGuard], so ENOSPC is never reached either way.
+ * file does not happen here, so 2× rejected uploads that would fit. **The percent
+ * is computed from `Content-Length` — the whole multipart body (file + framing),
+ * not from the bare file size**: a 1 GiB file needs ≈ 1.1 × (1 GiB + a few hundred
+ * bytes of framing), so the margin quietly absorbs the framing as well. For
+ * chunked requests (no `Content-Length`) the same rule is enforced while
+ * streaming by [FreeSpaceGuard], so ENOSPC is never reached either way.
  *
  * @param availableBytes free bytes of the primary external storage; injected so tests
  *   can exercise the 507 paths without a real disk.
@@ -91,13 +96,14 @@ fun Routing.uploadHandler(
         }
 
         var fileItem: PartData.FileItem? = null
+        var multipart: MultiPartData? = null
         val savedId: String
         try {
             // Ktor's own per-part cap (formFieldLimit, 50 MiB by default in 3.0.3 —
             // it limits file parts too: DefaultTransformJvm → CIOMultipartDataBase
             // → parseMultipart(maxPartSize)) is raised above our limit so the
             // repository's counter (at maxFileSize) always fires first.
-            val multipart = call.receiveMultipart(formFieldLimit = maxFileSize + MULTIPART_LIMIT_HEADROOM)
+            multipart = call.receiveMultipart(formFieldLimit = maxFileSize + MULTIPART_LIMIT_HEADROOM)
             var fileName = ""
             while (true) {
                 val next = multipart.readPart() ?: break
@@ -121,12 +127,17 @@ fun Routing.uploadHandler(
             // pool: the repository writes to MediaStore with blocking streams.
             // FreeSpaceGuard re-checks the disk while streaming (chunked uploads
             // have no Content-Length to pre-check against).
+            //
+            // The declared length includes multipart framing, so it is passed to
+            // the repository only when it cannot exceed the limit (a file sitting
+            // right at the limit pushes Content-Length just over it — there the
+            // size is genuinely unknown and the streaming counter decides).
             savedId =
                 withContext(Dispatchers.IO) {
                     repository.saveFile(
                         fileName = fileName,
                         contentLength = bodyLength?.takeIf { it <= maxFileSize },
-                        inputStream = { FreeSpaceGuard(item.provider().toInputStream(), availableBytes) },
+                        inputStream = { FreeSpaceGuard(partBodyStream(item), availableBytes) },
                         maxBytes = maxFileSize,
                     )
                 }
@@ -138,6 +149,11 @@ fun Routing.uploadHandler(
         } catch (e: CancellationException) {
             throw e
         } catch (e: FileRepository.FileSaveException) {
+            // The write stopped mid-body (413/507): let the rest of the request
+            // flow through the parser without touching the disk — otherwise the
+            // parser is left suspended on the unread body, the channel gets
+            // cancelled and the client may never see the error response.
+            multipart?.let { drainTrailingParts(it) }
             val (status, json) = e.toUploadError(maxFileSize, availableBytes)
             return@post call.respondUploadError(status, json)
         } catch (e: Exception) {
@@ -226,6 +242,34 @@ private fun percentDecodeUtf8(value: String): String {
         out.writeBytes(value.substring(start, i).encodeToByteArray())
     }
     return out.toByteArray().toString(Charsets.UTF_8)
+}
+
+/**
+ * InputStream over the file part that never cancels the underlying channel.
+ * Closing `toInputStream()` closes (cancels) `part.body` — but when the
+ * repository aborts mid-body (413/507), the multipart parser is still writing
+ * into that channel, and cancelling it fails the whole call instead of letting
+ * the error response reach the client. Closing drains the rest instead — the
+ * same `runBlocking { body.discard() }` pattern Ktor's own `MultipartPart.release()`
+ * uses; if the drain fails, the plain close remains as a fallback.
+ */
+private fun partBodyStream(item: PartData.FileItem): InputStream {
+    val channel = item.provider()
+    val delegate = channel.toInputStream()
+    return object : FilterInputStream(delegate) {
+        override fun close() {
+            try {
+                if (!channel.isClosedForRead) {
+                    runBlocking { channel.discard() }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // the body is broken anyway — fall back to the plain close
+            }
+            delegate.close()
+        }
+    }
 }
 
 /**
