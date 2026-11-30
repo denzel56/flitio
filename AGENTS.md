@@ -175,3 +175,23 @@ scripts/smoke-test.sh               — e2e проверка
 ```
 
 Доказательство, которое засчитывается как факт: вывод этих команд в PR. «Я проверил в документации» — не равно «резолвится»; нужны обе вещи.
+
+## Language policy
+
+Agents do not have sufficient command of Russian to produce user-facing text. Therefore:
+
+| What | Language | Where |
+|---|---|---|
+| Code, identifiers, comments | English | everywhere |
+| API fields, error codes, paths | English, `snake_case` | server responses |
+| Logs (`Log.d`, etc.) | English | logcat |
+| Commit messages, branch names | English | git |
+| User-facing text (app UI, browser page) | **RU + EN, both mandatory** | `res/values/strings.xml` (EN), `res/values-ru/strings.xml` (RU), dictionary inside `index.html` |
+
+Rules:
+
+1. **The server never produces human-readable text.** API errors are `{"error":"<snake_case>"}` plus data fields only — no `message`, no `detail`, no exception text, no stack traces.
+2. **Agents do not invent Russian strings.** Russian copy comes verbatim from the spec / `about-app.md`, or is marked `TODO(ru)` and raised as a question. Translating "from memory" is forbidden.
+3. **English is the source**, Russian is a translation of the same key. `strings.xml` keys are always English (`upload_button`, `error_file_too_large`).
+4. **No string concatenation on the server** (`"File " + name + " too big"`). Send the code; the client assembles the sentence.
+5. **Client must have a fallback** for unknown codes — a generic message, never blank UI or `undefined`.
