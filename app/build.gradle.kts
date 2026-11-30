@@ -60,6 +60,9 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.robolectric)
+    // test-only: in-process Ktor engine for POST /upload contract tests
+    // (same 3.0.3 train as the server artifacts — no new version introduced)
+    testImplementation(libs.ktor.server.test.host)
 
     coreLibraryDesugaring(libs.desugar.jdk.libs)
 }
