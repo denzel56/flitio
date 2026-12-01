@@ -529,10 +529,21 @@ class FileRepositoryTest {
         assertEquals("outgoing", staged.parentFile?.name)
         assertTrue(staged.name.endsWith("__outgoing.txt"))
 
-        // Outgoing copies never appear in the visible files list
-        assertTrue(fileRepository.getVisibleFiles().isEmpty())
+        // Q2 (issue #11): the staged copy IS registered, so GET /files can list it
+        // under outgoing[]. It is visible while its cache file exists on disk.
+        val visible = fileRepository.getVisibleFiles()
+        assertEquals(1, visible.size)
+        val metadata = visible.single()
+        assertEquals(FileRepository.DIRECTION_OUTGOING, metadata.direction)
+        assertEquals(staged.absolutePath, metadata.cachePath)
+        assertEquals("outgoing.txt", metadata.name)
+        assertEquals("payload".length.toLong(), metadata.size)
+        assertTrue(metadata.createdAt > 0L)
+        assertTrue(fileRepository.openFile(metadata.id) != null)
 
         staged.delete()
+        // Cache copy evicted → drops out of the list, mirroring FR-3b.5 for incoming.
+        assertTrue(fileRepository.getVisibleFiles().isEmpty())
     }
 
     @Test

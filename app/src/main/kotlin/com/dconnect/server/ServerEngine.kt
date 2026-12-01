@@ -2,17 +2,37 @@ package com.dconnect.server
 
 import com.dconnect.BuildConfig
 import com.dconnect.storage.AppIdManager
+import com.dconnect.storage.FileRepository
+import io.ktor.http.HttpHeaders
+import io.ktor.server.application.Application
+import io.ktor.server.application.ApplicationCallPipeline
+import io.ktor.server.application.call
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.EmbeddedServer
 import io.ktor.server.engine.embeddedServer
+import io.ktor.server.response.ApplicationSendPipeline
+import io.ktor.server.response.appendIfAbsent
+import io.ktor.server.routing.routing
 import java.io.IOException
 import java.net.BindException
 
 class ServerEngine(
     private val appIdManager: AppIdManager,
+    private val repository: FileRepository,
+    private val staticContent: StaticHandler,
 ) {
     @Volatile private var server: EmbeddedServer<*, *>? = null
     private val lock = Any()
+
+    /** Epoch millis of a successful [start]; 0 while stopped (spec #1 /status). */
+    @Volatile
+    var serverStartedAtMillis: Long = 0L
+        private set
+
+    /** Epoch millis of the last accepted HTTP request; feeds /status and #13 idle-timer. */
+    @Volatile
+    var lastActivityAtMillis: Long = 0L
+        private set
 
     /**
      * Start the Ktor server.
@@ -31,8 +51,11 @@ class ServerEngine(
                         factory = CIO,
                         port = BuildConfig.SERVER_PORT,
                         host = "0.0.0.0",
-                        module = {},
+                        module = { dconnectModule() },
                     ).start(wait = false)
+                val now = System.currentTimeMillis()
+                serverStartedAtMillis = now
+                lastActivityAtMillis = now
             } catch (e: Exception) {
                 // Check for BindException (port already in use) first, then fallback to "Address already in use" message
                 if (isPortInUse(e)) {
@@ -40,6 +63,36 @@ class ServerEngine(
                 }
                 throw ServerStartException.Unknown("Failed to start server: ${e.message}", e)
             }
+        }
+    }
+
+    /**
+     * The application module: plugins in strict order, then all routes.
+     *
+     * Pipeline order matters (Ktor 3.0.3): `Host` validation and the activity
+     * counter live at the Plugins phase — before routing at Call — so a rejected
+     * request never reaches a handler and never refreshes the idle timer, while
+     * every accepted request (including `GET /status`, FR-5.2) does.
+     */
+    private fun Application.dconnectModule() {
+        installNoStore()
+        installHostValidation()
+        intercept(ApplicationCallPipeline.Plugins) {
+            // Registered after Host validation: only accepted requests count as activity.
+            lastActivityAtMillis = System.currentTimeMillis()
+        }
+
+        routing {
+            uploadHandler(repository)
+            filesHandler(repository)
+            statusHandler(
+                repository = repository,
+                port = BuildConfig.SERVER_PORT,
+                addresses = { this@ServerEngine.addresses },
+                startedAt = { serverStartedAtMillis },
+                lastActivityAt = { lastActivityAtMillis },
+            )
+            staticHandler(staticContent)
         }
     }
 
@@ -122,5 +175,17 @@ class ServerEngine(
             message: String,
             cause: Throwable? = null,
         ) : ServerStartException(message, cause)
+    }
+}
+
+/**
+ * `Cache-Control: no-store` on every response (spec #1): set at the start of the
+ * send pipeline, skipping responses that already carry the header (the upload
+ * handler sets it itself; [appendIfAbsent] keeps a single value). Top-level so
+ * contract tests can install it without booting [ServerEngine].
+ */
+internal fun Application.installNoStore() {
+    sendPipeline.intercept(ApplicationSendPipeline.Before) {
+        call.response.headers.appendIfAbsent(HttpHeaders.CacheControl, "no-store")
     }
 }

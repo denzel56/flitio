@@ -29,6 +29,74 @@ class FileRepository(
         private const val DIRECTORY_RELATIVE_PATH = "Downloads/dconnect"
         private const val DIRECTORY_LIKE_PATTERN = "Downloads/dconnect%"
 
+        /** [FileMetadata.direction] for files received from the browser (spec #1, incoming[]). */
+        const val DIRECTION_INCOMING = "incoming"
+
+        /** [FileMetadata.direction] for files staged for the browser (spec #1, outgoing[]). */
+        const val DIRECTION_OUTGOING = "outgoing"
+
+        /** Fallback MIME type when the extension is unknown (spec #1). */
+        const val DEFAULT_MIME = "application/octet-stream"
+
+        /** Extension → MIME map used when saving; responses read the stored value. */
+        private val MIME_BY_EXTENSION =
+            mapOf(
+                "txt" to "text/plain",
+                "md" to "text/markdown",
+                "html" to "text/html",
+                "htm" to "text/html",
+                "css" to "text/css",
+                "js" to "text/javascript",
+                "json" to "application/json",
+                "xml" to "application/xml",
+                "pdf" to "application/pdf",
+                "csv" to "text/csv",
+                "png" to "image/png",
+                "jpg" to "image/jpeg",
+                "jpeg" to "image/jpeg",
+                "gif" to "image/gif",
+                "webp" to "image/webp",
+                "svg" to "image/svg+xml",
+                "ico" to "image/x-icon",
+                "bmp" to "image/bmp",
+                "heic" to "image/heic",
+                "mp3" to "audio/mpeg",
+                "wav" to "audio/wav",
+                "ogg" to "audio/ogg",
+                "m4a" to "audio/mp4",
+                "mp4" to "video/mp4",
+                "mkv" to "video/x-matroska",
+                "mov" to "video/quicktime",
+                "avi" to "video/x-msvideo",
+                "zip" to "application/zip",
+                "gz" to "application/gzip",
+                "tar" to "application/x-tar",
+                "7z" to "application/x-7z-compressed",
+                "rar" to "application/vnd.rar",
+                "apk" to "application/vnd.android.package-archive",
+                "doc" to "application/msword",
+                "docx" to "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                "xls" to "application/vnd.ms-excel",
+                "xlsx" to "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                "ppt" to "application/vnd.ms-powerpoint",
+                "pptx" to "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                "woff" to "font/woff",
+                "woff2" to "font/woff2",
+                "ttf" to "font/ttf",
+                "wasm" to "application/wasm",
+            )
+
+        /**
+         * Best-effort MIME type from the file extension, [DEFAULT_MIME] when unknown.
+         * Stored in metadata at save time so `GET /files` and `GET /files/{id}`
+         * answer from metadata (spec #1: "Content-Type из метаданных"), not by
+         * re-guessing at response time.
+         */
+        internal fun guessMime(fileName: String): String {
+            val ext = fileName.substringAfterLast('.', "").lowercase()
+            return MIME_BY_EXTENSION[ext] ?: DEFAULT_MIME
+        }
+
         /**
          * Sanitize filename: remove invalid characters, limit length, prevent directory traversal.
          * The result is the user-visible part of the disk name, so the caller passes a maxLength
@@ -112,6 +180,7 @@ class FileRepository(
         contentLength: Long?,
         inputStream: () -> java.io.InputStream,
         maxBytes: Long = MAX_FILE_SIZE,
+        mime: String? = null,
     ): String {
         // Validate the declared size before any operations — the caller can answer 413
         // without touching MediaStore at all. Unknown size (null) is enforced while streaming.
@@ -148,7 +217,16 @@ class FileRepository(
         try {
             val actualSize = writeFileContent(stored.uri, inputStream, maxBytes)
             storage.markComplete(stored.uri, actualSize)
-            addFileToMetadata(id, displayName, actualSize, stored.mediaStoreId)
+            addFileToMetadata(
+                id = id,
+                name = displayName,
+                size = actualSize,
+                mediaStoreId = stored.mediaStoreId,
+                direction = DIRECTION_INCOMING,
+                mime = mime?.takeIf { it.isNotBlank() } ?: guessMime(displayName),
+                createdAt = System.currentTimeMillis(),
+                cachePath = null,
+            )
             return id
         } catch (e: Exception) {
             // Clean up the partially written pending file; no metadata is recorded.
@@ -224,9 +302,13 @@ class FileRepository(
     }
 
     /**
-     * Generate a unique file ID.
+     * Generate a unique file ID: UUID without dashes — 32 lowercase hex chars.
+     * Matches the spec #1 validation regex `^[a-f0-9]{6,32}$` enforced by
+     * `GET/DELETE /files/{id}` (issue #11), so every `url` handed out by
+     * `POST /upload` stays fetchable. Dashed legacy UUIDs no longer validate
+     * (pre-release data only).
      */
-    private fun generateUniqueId(): String = UUID.randomUUID().toString()
+    private fun generateUniqueId(): String = UUID.randomUUID().toString().replace("-", "")
 
     /**
      * Write file content to the store. Streams in 8 KB chunks and enforces [maxBytes]
@@ -325,18 +407,66 @@ class FileRepository(
     /**
      * Get all files that are visible (not hidden) with their metadata.
      *
-     * Files deleted by the user in a file manager disappear from the list without
-     * crashes (FR-3b.5): their MediaStore row is gone, so they are filtered out here.
+     * Incoming files deleted by the user in a file manager disappear from the list
+     * without crashes (FR-3b.5): their MediaStore row is gone, so they are filtered
+     * out here. Outgoing files are filtered by the existence of their cache copy —
+     * a system cache cleanup drops them from the list the same way.
      */
     fun getVisibleFiles(): List<FileMetadata> {
         synchronized(metadataLock) {
             val existingIds = storage.existingIdsInDirectory(DIRECTORY_LIKE_PATTERN)
             return getActiveFilesList().mapNotNull { id ->
-                getFileMetadata(id)?.takeIf { metadata ->
-                    !metadata.hidden && (existingIds == null || metadata.mediaStoreId in existingIds)
-                }
+                val metadata = getFileMetadata(id) ?: return@mapNotNull null
+                if (metadata.hidden) return@mapNotNull null
+                val visible =
+                    when (metadata.direction) {
+                        DIRECTION_OUTGOING -> metadata.cachePath?.let { File(it).isFile } == true
+                        else -> existingIds == null || metadata.mediaStoreId in existingIds
+                    }
+                metadata.takeIf { visible }
             }
         }
+    }
+
+    /**
+     * Open a file for download (issue #11, `GET /files/{id}`): null when the id is
+     * unknown, the file was hidden, or its bytes are gone (incoming row deleted in a
+     * file manager, outgoing cache copy evicted). The stream itself is opened lazily
+     * by [OpenedFile.openStream] so callers can validate existence before committing
+     * response headers.
+     */
+    fun openFile(id: String): OpenedFile? {
+        val metadata = getFileMetadata(id) ?: return null
+        if (metadata.hidden) return null
+        return when (metadata.direction) {
+            DIRECTION_OUTGOING -> {
+                val path = metadata.cachePath ?: return null
+                val file = File(path)
+                if (!file.isFile) return null
+                OpenedFile(metadata, file.length(), { file.inputStream() })
+            }
+
+            else -> {
+                if (metadata.mediaStoreId == NO_MEDIA_STORE_ID) return null
+                val uri = getFileUriById(metadata)
+                OpenedFile(metadata, metadata.size, { storage.openInput(uri) })
+            }
+        }
+    }
+
+    /** A resolvable download source: metadata + declared size + lazy stream opener. */
+    class OpenedFile(
+        val metadata: FileMetadata,
+        val size: Long,
+        private val streamOpener: () -> java.io.InputStream?,
+    ) {
+        /** Opens the content stream; null when the underlying file is gone. */
+        fun openStream(): java.io.InputStream? =
+            try {
+                streamOpener()
+            } catch (e: Exception) {
+                null
+            }
     }
 
     /**
@@ -374,6 +504,21 @@ class FileRepository(
             }
         }
 
+        // Register the staged copy so it appears in `GET /files` outgoing[]
+        // (spec #1, FR-4.4). The cache file is the source of truth: if the
+        // system clears the cache, the file drops out of the list on the next
+        // visibility check, mirroring FR-3b.5 for incoming files.
+        addFileToMetadata(
+            id = id,
+            name = name,
+            size = target.length(),
+            mediaStoreId = NO_MEDIA_STORE_ID,
+            direction = DIRECTION_OUTGOING,
+            mime = guessMime(name),
+            createdAt = System.currentTimeMillis(),
+            cachePath = target.absolutePath,
+        )
+
         return target
     }
 
@@ -402,6 +547,10 @@ class FileRepository(
         name: String,
         size: Long,
         mediaStoreId: Long,
+        direction: String,
+        mime: String,
+        createdAt: Long,
+        cachePath: String?,
     ) {
         synchronized(metadataLock) {
             val filesString = prefs.getString(KEY_FILES_LIST, "") ?: ""
@@ -415,8 +564,10 @@ class FileRepository(
             prefs
                 .edit()
                 .putString(KEY_FILES_LIST, updatedFilesList)
-                .putString(buildFileKey(id), buildFileMetadataJsonSimple(id, name, size, mediaStoreId))
-                .commit()
+                .putString(
+                    buildFileKey(id),
+                    buildFileMetadataJson(id, name, size, mediaStoreId, direction, mime, createdAt, cachePath),
+                ).commit()
         }
     }
 
@@ -446,13 +597,17 @@ class FileRepository(
     private fun buildFileKey(id: String): String = "file_$id"
 
     /**
-     * Build file metadata JSON string.
+     * Build file metadata JSON string. `cachePath` is omitted for incoming files.
      */
-    private fun buildFileMetadataJsonSimple(
+    private fun buildFileMetadataJson(
         id: String,
         name: String,
         size: Long,
         mediaStoreId: Long,
+        direction: String,
+        mime: String,
+        createdAt: Long,
+        cachePath: String?,
     ): String {
         val jsonObject =
             JSONObject().apply {
@@ -460,6 +615,10 @@ class FileRepository(
                 put("name", name)
                 put("size", size)
                 put("mediaStoreId", mediaStoreId)
+                put("direction", direction)
+                put("mime", mime)
+                put("createdAt", createdAt)
+                if (cachePath != null) put("cachePath", cachePath)
             }
         return jsonObject.toString()
     }
@@ -501,6 +660,14 @@ class FileRepository(
         val size: Long,
         val hidden: Boolean = false,
         val mediaStoreId: Long = -1L,
+        /** [DIRECTION_INCOMING] or [DIRECTION_OUTGOING]; defaults for pre-existing records. */
+        val direction: String = DIRECTION_INCOMING,
+        /** Epoch millis when the file was saved/staged; 0 for pre-existing records. */
+        val createdAt: Long = 0L,
+        /** Stored MIME type (spec #1); empty for pre-existing records → [DEFAULT_MIME]. */
+        val mime: String = "",
+        /** Absolute path of the staged cache copy; null for incoming files. */
+        val cachePath: String? = null,
     ) {
         companion object {
             fun fromJson(json: String): FileMetadata? {
@@ -511,8 +678,12 @@ class FileRepository(
                     val size = jsonObject.getLong("size")
                     val hidden = jsonObject.optBoolean("hidden", false)
                     val mediaStoreId = jsonObject.optLong("mediaStoreId", -1L)
+                    val direction = jsonObject.optString("direction", DIRECTION_INCOMING)
+                    val createdAt = jsonObject.optLong("createdAt", 0L)
+                    val mime = jsonObject.optString("mime", "")
+                    val cachePath = jsonObject.optString("cachePath", "").ifEmpty { null }
 
-                    return FileMetadata(id, name, size, hidden, mediaStoreId)
+                    return FileMetadata(id, name, size, hidden, mediaStoreId, direction, createdAt, mime, cachePath)
                 } catch (e: Exception) {
                     return null
                 }
