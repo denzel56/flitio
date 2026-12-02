@@ -17,6 +17,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.ByteArrayInputStream
+import java.io.File
 import java.io.IOException
 
 @RunWith(RobolectricTestRunner::class)
@@ -529,10 +530,53 @@ class FileRepositoryTest {
         assertEquals("outgoing", staged.parentFile?.name)
         assertTrue(staged.name.endsWith("__outgoing.txt"))
 
-        // Outgoing copies never appear in the visible files list
-        assertTrue(fileRepository.getVisibleFiles().isEmpty())
+        // Q2 (issue #11): the staged copy IS registered, so GET /files can list it
+        // under outgoing[]. It is visible while its cache file exists on disk.
+        val visible = fileRepository.getVisibleFiles()
+        assertEquals(1, visible.size)
+        val metadata = visible.single()
+        assertEquals(FileRepository.DIRECTION_OUTGOING, metadata.direction)
+        assertEquals(staged.absolutePath, metadata.cachePath)
+        assertEquals("outgoing.txt", metadata.name)
+        assertEquals("payload".length.toLong(), metadata.size)
+        assertTrue(metadata.createdAt > 0L)
+        assertTrue(fileRepository.openFile(metadata.id) != null)
 
         staged.delete()
+        // Cache copy evicted → drops out of the list, mirroring FR-3b.5 for incoming.
+        assertTrue(fileRepository.getVisibleFiles().isEmpty())
+    }
+
+    @Test
+    fun `legacy dashed-uuid records never appear in the visible list`() {
+        // Records written before #11 stored a dashed UUID: it can never pass
+        // FILE_ID_PATTERN, so a `url` handed out for it would answer 404 — the
+        // record must be dropped from the list instead (PR #23 review).
+        val legacyId = "12345678-1234-1234-1234-123456789012"
+        val cacheDir = File(context.cacheDir, "outgoing").apply { mkdirs() }
+        val legacyFile = File(cacheDir, "${legacyId}__old.txt").apply { writeText("legacy") }
+
+        val prefs = context.getSharedPreferences("file_metadata", Context.MODE_PRIVATE)
+        prefs
+            .edit()
+            .putString("files_list", legacyId)
+            .putString(
+                "file_$legacyId",
+                org.json
+                    .JSONObject()
+                    .put("id", legacyId)
+                    .put("name", "old.txt")
+                    .put("size", 6L)
+                    .put("direction", FileRepository.DIRECTION_OUTGOING)
+                    .put("cachePath", legacyFile.absolutePath)
+                    .toString(),
+            ).commit()
+
+        // Without the id filter this record is fully visible (outgoing + cache file exists)
+        assertTrue(legacyFile.isFile)
+        assertTrue(fileRepository.getVisibleFiles().isEmpty())
+
+        legacyFile.delete()
     }
 
     @Test

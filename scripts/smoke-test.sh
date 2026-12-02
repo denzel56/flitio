@@ -1,0 +1,161 @@
+#!/usr/bin/env bash
+# End-to-end smoke test for issue #11 (spec #1 HTTP API).
+#
+# Flow: adb forward → launch app → status → evil-Host 403 → allowed-Host 200
+#       → wrong-port Host 403 → cross-site Origin 403 / same-origin Origin 200
+#       → cross-site DELETE 403
+#       → upload → list → HEAD → download → sha256/diff → hide → gone from list
+#       → file still on disk in Downloads/dconnect → status → GET / page
+#       → Cache-Control: no-store on success responses.
+#
+# Requirements: adb in PATH (or ANDROID_HOME set), curl, sha256sum|shasum,
+# a device/emulator with dconnect installed and unlocked.
+# Exit 0 = all checks passed, 1 = failure (first failing check is printed).
+set -uo pipefail
+
+PORT="${DCONNECT_PORT:-17321}"
+BASE="http://127.0.0.1:${PORT}"
+ADB="${ADB:-adb}"
+PKG="com.dconnect"
+
+if ! command -v "$ADB" >/dev/null 2>&1 && [ -n "${ANDROID_HOME:-}" ] && [ -x "$ANDROID_HOME/platform-tools/adb.exe" ]; then
+  ADB="$ANDROID_HOME/platform-tools/adb.exe"
+fi
+if ! command -v "$ADB" >/dev/null 2>&1; then
+  echo "FAIL: adb not found (install platform-tools or set ADB=...)" >&2
+  exit 1
+fi
+
+fail() { echo "FAIL: $*" >&2; exit 1; }
+step() { echo "--- $*"; }
+
+sha256_of() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | cut -d' ' -f1
+  else
+    shasum -a 256 "$1" | cut -d' ' -f1
+  fi
+}
+
+step "adb forward tcp:${PORT}"
+"$ADB" forward "tcp:${PORT}" "tcp:${PORT}" >/dev/null || fail "adb forward (device connected?)"
+
+step "wait for server (launch app on first try)"
+up=0
+for i in $(seq 1 30); do
+  if curl -fsS --max-time 2 "$BASE/status" >/dev/null 2>&1; then
+    up=1
+    break
+  fi
+  if [ "$i" -eq 1 ]; then
+    "$ADB" shell am start -n "$PKG/.MainActivity" >/dev/null 2>&1 || true
+  fi
+  sleep 1
+done
+[ "$up" -eq 1 ] || fail "server did not answer $BASE/status within 30s"
+
+step "GET /status shape"
+status="$(curl -fsS "$BASE/status")" || fail "GET /status"
+for field in '"status"' '"device"' '"port"' '"addresses"' '"serverStartedAt"' '"lastActivityAt"' '"files"' '"version"'; do
+  printf '%s' "$status" | grep -qF "$field" || fail "GET /status missing $field: $status"
+done
+
+step "Host: evil.com -> 403 forbidden_host"
+code="$(curl -s -o /tmp/dconnect-host-body -w '%{http_code}' -H 'Host: evil.com' "$BASE/status")"
+[ "$code" = "403" ] || fail "Host evil.com expected 403 got $code"
+grep -qF '"error":"forbidden_host"' /tmp/dconnect-host-body || fail "403 body is not forbidden_host JSON"
+
+step "Host: dconnect-ab12.local:17321 -> 200"
+code="$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: dconnect-ab12.local:17321' "$BASE/status")"
+[ "$code" = "200" ] || fail "Host dconnect-ab12.local:17321 expected 200 got $code"
+
+step "Host: 192.168.1.42:17321 -> 200"
+code="$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: 192.168.1.42:17321' "$BASE/status")"
+[ "$code" = "200" ] || fail "Host 192.168.1.42:17321 expected 200 got $code"
+
+step "Host with missing/foreign port -> 403 forbidden_host"
+for bad_host in 'localhost' '127.0.0.1:9999' 'dconnect-ab12.local:8080'; do
+  code="$(curl -s -o /dev/null -w '%{http_code}' -H "Host: $bad_host" "$BASE/status")"
+  [ "$code" = "403" ] || fail "Host $bad_host expected 403 got $code"
+done
+
+step "cross-site Origin -> 403 forbidden_origin"
+code="$(curl -s -o /tmp/dconnect-origin-body -w '%{http_code}' -H 'Origin: http://evil.com' "$BASE/status")"
+[ "$code" = "403" ] || fail "cross-site Origin expected 403 got $code"
+grep -qF '"error":"forbidden_origin"' /tmp/dconnect-origin-body || fail "403 body is not forbidden_origin JSON"
+
+step "same-origin Origin -> 200"
+code="$(curl -s -o /dev/null -w '%{http_code}' -H "Origin: http://127.0.0.1:${PORT}" "$BASE/status")"
+[ "$code" = "200" ] || fail "same-origin Origin expected 200 got $code"
+
+step "Sec-Fetch-Site: cross-site DELETE -> 403 forbidden_origin"
+code="$(curl -s -o /dev/null -w '%{http_code}' -X DELETE -H "Origin: http://127.0.0.1:${PORT}" -H 'Sec-Fetch-Site: cross-site' "$BASE/files/abcdef1234")"
+[ "$code" = "403" ] || fail "cross-site DELETE expected 403 got $code"
+
+step "GET /files on possibly-empty list -> 200 with arrays"
+files="$(curl -fsS "$BASE/files")" || fail "GET /files"
+printf '%s' "$files" | grep -qF '"incoming"' || fail "GET /files missing incoming"
+printf '%s' "$files" | grep -qF '"outgoing"' || fail "GET /files missing outgoing"
+
+step "upload fixture (UTF-8 name)"
+TMP="$(mktemp -d)" || fail "mktemp"
+trap 'rm -rf "$TMP"' EXIT
+printf 'dconnect-smoke-%s\n' "$(date +%s)" > "$TMP/smoke.txt"
+resp="$(curl -fsS -F "file=@$TMP/smoke.txt;filename=smoke-测试-😀.txt" "$BASE/upload")" || fail "POST /upload"
+id="$(printf '%s' "$resp" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p')"
+[ -n "$id" ] || fail "no id in upload response: $resp"
+printf '%s' "$id" | grep -Eq '^[a-f0-9]{6,32}$' || fail "id does not match ^[a-f0-9]{6,32}$: $id"
+
+step "GET /files lists the uploaded id"
+files="$(curl -fsS "$BASE/files")" || fail "GET /files"
+printf '%s' "$files" | grep -qF "$id" || fail "uploaded id $id not in list: $files"
+
+step "HEAD /files/$id -> Content-Length, no body"
+headers="$(curl -fsSI "$BASE/files/$id")" || fail "HEAD /files/{id}"
+printf '%s' "$headers" | grep -qi '^HTTP/.* 200' || fail "HEAD status not 200: $headers"
+printf '%s' "$headers" | grep -qi '^content-length:' || fail "HEAD missing Content-Length: $headers"
+printf '%s' "$headers" | grep -qi '^content-disposition:' || fail "HEAD missing Content-Disposition: $headers"
+printf '%s' "$headers" | grep -qi '^cache-control: no-store' || fail "HEAD missing Cache-Control: no-store: $headers"
+body="$(curl -fsS -X HEAD "$BASE/files/$id")"
+[ -z "$body" ] || fail "HEAD returned a body: $body"
+
+step "download and sha256/diff"
+curl -fsS -o "$TMP/downloaded.txt" "$BASE/files/$id" || fail "GET /files/{id}"
+orig="$(sha256_of "$TMP/smoke.txt")"
+got="$(sha256_of "$TMP/downloaded.txt")"
+[ "$orig" = "$got" ] || fail "sha256 mismatch: $orig != $got"
+diff -q "$TMP/smoke.txt" "$TMP/downloaded.txt" >/dev/null || fail "downloaded bytes differ"
+
+step "Content-Disposition carries UTF-8 filename*"
+disp="$(curl -fsSI "$BASE/files/$id" | tr -d '\r' | grep -i '^content-disposition:')"
+printf '%s' "$disp" | grep -qF "filename*=UTF-8''" || fail "missing filename*: $disp"
+printf '%s' "$disp" | grep -qF '%E6%B5%8B%E8%AF%95' || fail "Cyrillic/CJK not percent-encoded: $disp"
+
+step "DELETE /files/$id -> 204 (hide)"
+code="$(curl -s -o /dev/null -w '%{http_code}' -X DELETE "$BASE/files/$id")"
+[ "$code" = "204" ] || fail "DELETE expected 204 got $code"
+
+step "hidden id disappears from list and from GET"
+files="$(curl -fsS "$BASE/files")" || fail "GET /files after delete"
+printf '%s' "$files" | grep -qF "$id" && fail "hidden id still listed: $files"
+code="$(curl -s -o /dev/null -w '%{http_code}' "$BASE/files/$id")"
+[ "$code" = "404" ] || fail "hidden id GET expected 404 got $code"
+
+step "file still on disk in Downloads/dconnect (FR-3b.4)"
+disk="$("$ADB" shell ls /sdcard/Download/dconnect/ 2>/dev/null | tr -d '\r')"
+printf '%s' "$disk" | grep -qF "$id" || fail "file vanished from Downloads/dconnect after hide: $disk"
+
+step "GET / serves the placeholder page"
+headers="$(curl -fsSI "$BASE/")" || fail "GET /"
+printf '%s' "$headers" | grep -qi '^HTTP/.* 200' || fail "GET / status not 200: $headers"
+printf '%s' "$headers" | grep -qi '^content-type:.*text/html' || fail "GET / not text/html: $headers"
+curl -fsS "$BASE/" | grep -qi 'dconnect' || fail "GET / body has no dconnect marker"
+
+step "Cache-Control: no-store on success responses"
+for path in /status /files /; do
+  headers="$(curl -sS -D - -o /dev/null "$BASE$path")" || fail "headers for $path"
+  printf '%s' "$headers" | grep -qi '^cache-control: no-store' || fail "$path missing Cache-Control: no-store: $headers"
+done
+
+echo "OK: all smoke checks passed"
+exit 0
