@@ -95,7 +95,9 @@ app/src/main/java/com/dconnect/
 ├── network/    NetworkMonitor (ConnectivityManager)
 └── ui/         MainActivity, MainScreen, MainViewModel, components/, theme/
 
-app/src/main/assets/index.html      — единственный файл фронтенда, ванильный JS
+app/src/main/assets/               — фронтенд без сборки (ванильный JS):
+│ index.html (разметка), styles.css (палитра в CSS-переменных),
+│ js/*.js (нативные ES-модули, js/app.js — точка входа)
 scripts/smoke-test.sh               — e2e проверка
 ```
 
@@ -112,7 +114,7 @@ scripts/smoke-test.sh               — e2e проверка
 
 ### Дизайн — единый источник
 
-Палитра, скругления и типографика задаются один раз и дублируются как CSS-переменные в `index.html` и как константы Compose-темы. Текст, цвета и отступы не хардкодить в `@Composable` — только через тему и `strings.xml` (RU + EN).
+Палитра, скругления и типографика задаются один раз и дублируются как CSS-переменные в `styles.css` и как константы Compose-темы. Текст, цвета и отступы не хардкодить в `@Composable` — только через тему и `strings.xml` (RU + EN).
 
 ## Правила работы
 
