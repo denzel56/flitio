@@ -9,6 +9,8 @@ import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.server.response.respondText
+import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
@@ -96,6 +98,50 @@ class StaticHandlerTest {
         // the real file is still reachable
         assertNotNull(assets.asset("index.html"))
     }
+
+    @Test
+    fun `GET root-relative page files are served from assets`() =
+        startServer {
+            val stylesheet = client.getOk("/styles.css")
+            assertEquals(HttpStatusCode.OK, stylesheet.status)
+            assertTrue(stylesheet.headers[HttpHeaders.ContentType].orEmpty().startsWith("text/css"))
+            assertTrue(stylesheet.bodyAsText().contains("--bg"))
+
+            val module = client.getOk("/js/app.js")
+            assertEquals(HttpStatusCode.OK, module.status)
+            assertTrue(module.headers[HttpHeaders.ContentType].orEmpty().startsWith("text/javascript"))
+            assertTrue(module.bodyAsText().contains("initialize"))
+        }
+
+    @Test
+    fun `GET unknown root path returns 404 not_found`() =
+        startServer {
+            val response = client.getOk("/no-such-file.css")
+            assertEquals(HttpStatusCode.NotFound, response.status)
+            assertEquals("not_found", JSONObject(response.bodyAsText()).getString("error"))
+        }
+
+    @Test
+    fun `root tailcard does not shadow literal API routes`() =
+        testApplication {
+            application {
+                installNoStore()
+                installRequestGuard()
+                routing {
+                    staticHandler(assets)
+                    get("/status") { call.respondText("status-route") }
+                    get("/files/{id}") { call.respondText("file-route") }
+                }
+            }
+            // Ktor quality: constant 1.0 > tailcard 0.1 — API routes win.
+            val statusResponse = client.getOk("/status")
+            assertEquals(HttpStatusCode.OK, statusResponse.status)
+            assertEquals("status-route", statusResponse.bodyAsText())
+
+            val fileResponse = client.getOk("/files/abcdef1234")
+            assertEquals(HttpStatusCode.OK, fileResponse.status)
+            assertEquals("file-route", fileResponse.bodyAsText())
+        }
 
     @Test
     fun `static routes are behind the request guard`() =
