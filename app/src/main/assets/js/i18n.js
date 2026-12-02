@@ -1,14 +1,12 @@
 /* i18n — every user-visible string lives on the page (spec #1: the server
  * returns machine codes only, the client maps them to text).
- *
- * TODO(ru): strings marked below are NOT verbatim from spec #1 /
- * about-app.md (the spec does not define them) — owner review
- * requested per AGENTS.md language policy. Unmarked RU strings are
- * taken from spec #1 / strings.xml as-is.
- */
+ * RU + EN are both mandatory; the RU wording was approved in the PR #24
+ * review (including the error dictionary). */
 
-const preferredLanguage = (navigator.languages && navigator.languages[0]) || navigator.language || 'en';
-export const language = preferredLanguage.toLowerCase().indexOf('ru') === 0 ? 'ru' : 'en';
+/* globalThis keeps the module importable in Node (tests): older runtimes
+   have no `navigator` at all, Node may have one without `language`. */
+const preferredLanguage = globalThis.navigator?.languages?.[0] ?? globalThis.navigator?.language ?? 'en';
+export const language = preferredLanguage.toLowerCase().startsWith('ru') ? 'ru' : 'en';
 
 const TEXT = {
   ru: {
@@ -16,15 +14,15 @@ const TEXT = {
     status_waiting: 'Ожидание телефона…',
     address_label: 'Адрес:',
     copy_address: 'Копировать',
-    address_copied: 'Скопировано', /* TODO(ru) */
-    copy_failed: 'Не удалось скопировать', /* TODO(ru) */
-    drop_here: 'Перетащите файлы сюда', /* TODO(ru) */
-    drop_release: 'Отпустите файлы, чтобы загрузить', /* TODO(ru) */
-    pick_files: 'Выбрать файлы', /* TODO(ru) */
-    queue_title: 'Очередь загрузки', /* TODO(ru) */
+    address_copied: 'Скопировано',
+    copy_failed: 'Не удалось скопировать',
+    drop_here: 'Перетащите файлы сюда',
+    drop_release: 'Отпустите файлы, чтобы загрузить',
+    pick_files: 'Выбрать файлы',
+    queue_title: 'Очередь загрузки',
     waiting_title: 'Ожидание телефона…',
-    waiting_hint: 'Откройте приложение на телефоне — вкладка подключится сама.', /* TODO(ru) */
-    files_title: 'Все файлы', /* TODO(ru) */
+    waiting_hint: 'Откройте приложение на телефоне — вкладка подключится сама.',
+    files_title: 'Все файлы',
     incoming_group: 'На телефон',
     outgoing_group: 'С телефона',
     no_files: 'Нет файлов',
@@ -33,15 +31,15 @@ const TEXT = {
     delete_from_list: 'Удалить из списка',
     state_waiting: 'Ожидание',
     state_uploading: 'Загрузка',
-    state_done: 'Готово', /* TODO(ru) */
+    state_done: 'Готово',
     state_error: 'Ошибка',
     retry: 'Повторить',
-    remove_item: 'Убрать из очереди', /* TODO(ru) */
+    remove_item: 'Убрать из очереди',
     network_warning: 'Открыто всем в вашей Wi-Fi сети. Не используйте в публичных сетях.',
-    limit_label: 'лимит', /* TODO(ru) */
-    available_label: 'доступно', /* TODO(ru) */
-    per_second: '/с', /* TODO(ru) */
-    units: ['Б', 'КБ', 'МБ', 'ГБ', 'ТБ'], /* TODO(ru) */
+    limit_label: 'лимит',
+    available_label: 'доступно',
+    per_second: '/с',
+    units: ['Б', 'КБ', 'МБ', 'ГБ', 'ТБ'],
   },
   en: {
     status_running: 'dconnect is running',
@@ -82,15 +80,15 @@ const TEXT = {
    page does not know yet, so a new server code never breaks a cached tab. */
 export const ERROR_TEXT = {
   ru: {
-    bad_request: 'Некорректный запрос', /* TODO(ru) */
-    not_found: 'Файл не найден', /* TODO(ru) */
-    forbidden_host: 'Доступ запрещён', /* TODO(ru) */
-    forbidden_origin: 'Доступ запрещён', /* TODO(ru) */
-    file_too_large: 'Файл больше лимита', /* TODO(ru) */
-    no_space: 'Недостаточно места на телефоне', /* TODO(ru) */
-    storage_unavailable: 'Хранилище телефона недоступно', /* TODO(ru) */
-    internal_error: 'Внутренняя ошибка сервера', /* TODO(ru) */
-    network_error: 'Нет связи с телефоном', /* TODO(ru) */
+    bad_request: 'Некорректный запрос',
+    not_found: 'Файл не найден',
+    forbidden_host: 'Доступ запрещён',
+    forbidden_origin: 'Доступ запрещён',
+    file_too_large: 'Файл больше лимита',
+    no_space: 'Недостаточно места на телефоне',
+    storage_unavailable: 'Хранилище телефона недоступно',
+    internal_error: 'Ошибка на телефоне',
+    network_error: 'Нет связи с телефоном',
     _fallback: 'Не удалось выполнить операцию',
   },
   en: {
@@ -101,7 +99,7 @@ export const ERROR_TEXT = {
     file_too_large: 'File exceeds the limit',
     no_space: 'Not enough space on the phone',
     storage_unavailable: 'Phone storage unavailable',
-    internal_error: 'Server error',
+    internal_error: 'Error on the phone',
     network_error: 'No connection to the phone',
     _fallback: 'Could not complete the operation',
   },

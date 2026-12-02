@@ -4,11 +4,16 @@
 
 import { text } from './i18n.js';
 import { errorMessage, parseErrorPayload } from './errors.js';
-import { connection } from './connection.js';
-import { refreshFiles } from './files.js';
+import { connection, timeoutSignal } from './connection.js';
+import { isFilesRefreshNeeded, refreshFiles } from './files.js';
 import { pumpUploadQueue } from './upload-queue.js';
 
+/* FR-5.3 backoff applies to failures; a healthy tab polls every 2 s — fast
+   enough for FR-4.2 (a phone file appears in the browser within 2 s) and
+   light enough for the phone (review of PR #24). */
 const POLL_BACKOFF_MILLIS = [1000, 2000, 4000, 8000, 15000, 30000];
+const POLL_SUCCESS_MILLIS = 2000;
+const POLL_REQUEST_TIMEOUT_MILLIS = 10000;
 
 const statusPill = document.querySelector('#status-pill');
 const statusText = document.querySelector('#status-text');
@@ -18,6 +23,7 @@ const filesSection = document.querySelector('#files-section');
 
 let pollFailureCount = 0;
 let pollTimer = null;
+let lastKnownFileCounts = null;
 
 /** First poll immediately; called once by app.js. */
 export function startPolling() {
@@ -33,7 +39,7 @@ function schedulePoll(delayMillis) {
 }
 
 function pollStatus() {
-  fetch('/status', { cache: 'no-store' })
+  fetch('/status', { cache: 'no-store', signal: timeoutSignal(POLL_REQUEST_TIMEOUT_MILLIS) })
     .then((response) => {
       if (!response.ok) {
         return response.text().then((responseText) => {
@@ -48,19 +54,29 @@ function pollStatus() {
     });
 }
 
-function handlePollSuccess() {
+function handlePollSuccess(statusPayload) {
   const cameBackOnline = !connection.isOnline;
   connection.isOnline = true;
   pollFailureCount = 0;
   waitingError.hidden = true;
   waitingError.textContent = '';
   updateConnectionUI();
-  refreshFiles();
+
+  const fileCounts = statusPayload?.files;
+  const countsKey = fileCounts ? `${fileCounts.incoming}:${fileCounts.outgoing}` : null;
+  const countsChanged = countsKey !== lastKnownFileCounts;
+  lastKnownFileCounts = countsKey;
+  /* GET /files is fetched only when something can have changed — reconnect,
+     new/hidden file (counters from /status) or a previously failed refresh —
+     and not on every poll (review of PR #24). */
+  if (cameBackOnline || countsChanged || isFilesRefreshNeeded()) {
+    refreshFiles();
+  }
   if (cameBackOnline) {
     /* queued files start uploading again — the queue was never dropped */
     pumpUploadQueue();
   }
-  schedulePoll(POLL_BACKOFF_MILLIS[0]);
+  schedulePoll(POLL_SUCCESS_MILLIS);
 }
 
 function handlePollFailure(errorCode) {

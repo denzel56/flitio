@@ -12,7 +12,9 @@ export function initAddressCopy() {
 }
 
 function copyAddress() {
-  const pageUrl = window.location.href;
+  /* Copy the server address (scheme + host + port), never a deep link —
+     a friend must get a working URL, not this tab's path (review of PR #24). */
+  const pageUrl = window.location.origin || window.location.href;
   const confirmCopied = () => {
     copyButton.textContent = text('address_copied');
     setTimeout(() => {

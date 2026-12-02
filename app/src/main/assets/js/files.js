@@ -6,7 +6,7 @@ import { text } from './i18n.js';
 import { formatDateTime, formatSize } from './format.js';
 import { errorMessage, parseErrorPayload } from './errors.js';
 import { showToast } from './toast.js';
-import { connection } from './connection.js';
+import { connection, timeoutSignal } from './connection.js';
 
 const FILE_ID_PATTERN = /^[a-f0-9]{6,32}$/;
 
@@ -16,7 +16,17 @@ const outgoingGroup = document.querySelector('#outgoing-group');
 const outgoingList = document.querySelector('#outgoing-list');
 const emptyState = document.querySelector('#empty-state');
 
+const FILES_REQUEST_TIMEOUT_MILLIS = 10000;
+
 let filesRequestInFlight = false;
+/* Set when a refresh attempt failed: the next successful status poll retries
+   even if the counters have not changed since. */
+let filesRefreshNeeded = false;
+
+/** True when the last refresh attempt failed and should be retried. */
+export function isFilesRefreshNeeded() {
+  return filesRefreshNeeded;
+}
 
 /** Refresh both groups from the server; guarded so polls and clicks never overlap. */
 export function refreshFiles() {
@@ -24,16 +34,20 @@ export function refreshFiles() {
     return;
   }
   filesRequestInFlight = true;
-  fetch('/files', { cache: 'no-store' })
+  fetch('/files', { cache: 'no-store', signal: timeoutSignal(FILES_REQUEST_TIMEOUT_MILLIS) })
     .then((response) => {
       if (!response.ok) {
         throw new Error('files request failed');
       }
       return response.json();
     })
-    .then((fileList) => renderFiles(fileList))
+    .then((fileList) => {
+      filesRefreshNeeded = false;
+      renderFiles(fileList);
+    })
     .catch(() => {
       /* the next successful status poll retries */
+      filesRefreshNeeded = true;
     })
     .finally(() => {
       filesRequestInFlight = false;

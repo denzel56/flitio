@@ -29,8 +29,14 @@ export function initDragDrop() {
     dragEvent.preventDefault();
   });
 
-  window.addEventListener('dragleave', () => {
-    dragDepth = Math.max(0, dragDepth - 1);
+  window.addEventListener('dragleave', (dragEvent) => {
+    /* Leaving the window entirely: relatedTarget is null — reset the counter
+       so the overlay cannot stick when no matching enter fires again. */
+    if (dragEvent.relatedTarget === null) {
+      dragDepth = 0;
+    } else {
+      dragDepth = Math.max(0, dragDepth - 1);
+    }
     if (dragDepth === 0) {
       hideDropOverlay();
     }
