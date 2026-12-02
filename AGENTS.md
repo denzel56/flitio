@@ -50,6 +50,8 @@
 - `./gradlew :app:lintVitalRelease` — **0 errors**, обязательное условие любого PR.
 - `./gradlew :app:testDebugUnitTest` — unit-тесты.
 - `bash scripts/smoke-test.sh` — end-to-end через `adb forward` + `curl`.
+- Страница фронтенда открывается **только через сервер**: `adb forward tcp:17321 tcp:17321` → `http://127.0.0.1:17321/`. Файл `index.html` с диска не открывать — ES-модули и `fetch` из `file://` не работают.
+- Фронтенд-тесты: `node --test "scripts/frontend/*.test.mjs"` (без сборки, нужен Node 18+; glob в кавычках — каталог Node тестом не подхватывает).
 - Compose preview недоступен вне Android Studio — проверять на устройстве/эмуляторе.
 
 ## Работа с документацией: context7 — обязательный шаг
