@@ -60,8 +60,8 @@ class StaticHandler(
  *
  * The tailcard route cannot shadow the API: Ktor resolves overlaps by selector
  * quality — constant 1.0 > parameter 0.8 > tailcard 0.1 — so `/status`,
- * `/files`, `/files/{id}` and `/assets/*` keep their own handlers (covered by
- * StaticHandlerTest).
+ * `/files`, `/files/{id}` and the `/assets/` subtree keep their own handlers
+ * (covered by StaticHandlerTest).
  */
 fun Routing.staticHandler(assets: StaticHandler) {
     get("/") { respondIndex(call, assets) }
