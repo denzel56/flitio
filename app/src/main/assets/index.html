@@ -3,46 +3,1173 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- No forced dark theme: the pastel palette of spec #1 is light-only. -->
+<meta name="color-scheme" content="light">
 <title>dconnect</title>
 <style>
+/* Palette of spec #1 ("Дизайн, Antropic/Claude-эстетика") — the same hexes as
+   Compose Theme.kt. CSS variables are the single source of colour here. */
 :root {
   --bg: #FAF9F5;
   --surface: #FFFFFF;
+  --surface-2: #F2F1EC;
   --text: #1F1E1D;
   --muted: #6B6A67;
-  --border: #E6E4DC;
   --accent: #6C8EF5;
+  --progress: #8FBF8F;
+  --progress-light: #A8D5A2;
+  --error: #C96A5E;
+  --border: #E6E4DC;
+  color-scheme: light;
 }
+
 * { box-sizing: border-box; }
+
 body {
   margin: 0;
   min-height: 100vh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   background: var(--bg);
   color: var(--text);
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: 15px;
+  line-height: 1.4;
 }
+
+/* Typography sizes of spec #1: 28 / 20 / 15 / 13. */
+h1 { font-size: 28px; font-weight: 600; margin: 0; }
+h2 { font-size: 20px; font-weight: 600; margin: 0 0 16px; }
+h3 { font-size: 15px; font-weight: 600; margin: 20px 0 8px; }
+p { margin: 8px 0; }
+
+[hidden] { display: none !important; }
+.muted { color: var(--muted); }
+
+/* ---------- header ---------- */
+.top {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 32px 20px 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.brand { display: flex; align-items: center; gap: 14px; }
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  padding: 6px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  color: var(--muted);
+}
+.pill .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.pill.is-online { color: var(--text); }
+.pill.is-online .dot { background: var(--progress); }
+
+.address { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.address-label { font-size: 13px; color: var(--muted); }
+#address-value {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 8px 12px;
+  user-select: all;
+}
+
+/* ---------- layout ---------- */
 main {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 24px 20px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.card {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 20px;
-  padding: 40px 44px;
-  max-width: 460px;
+  padding: 24px 28px;
+}
+
+/* ---------- buttons: blue only for download / copy address ---------- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 15px;
+  line-height: 1.2;
+  padding: 10px 18px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  text-decoration: none;
+  transition: opacity .15s ease, background-color .15s ease, border-color .15s ease;
+}
+.btn:hover { opacity: .85; }
+.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.btn-accent { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+.btn-neutral { background: var(--surface); color: var(--text); border-color: var(--border); }
+.btn-sm { font-size: 13px; padding: 7px 14px; }
+.btn-icon { padding: 7px 12px; }
+
+/* ---------- drop zone ---------- */
+#drop-zone {
+  text-align: center;
+  border-style: dashed;
+  padding: 36px 28px;
+  transition: border-color .15s ease, background-color .15s ease;
+}
+#drop-zone.is-over { border-color: var(--accent); background: var(--surface-2); }
+.dz-title { font-size: 20px; font-weight: 600; margin: 0 0 16px; }
+
+#drop-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(250, 249, 245, .94);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* The overlay must never become a drag target itself: entering/leaving it
+     would flicker the whole overlay on and off. */
+  pointer-events: none;
+}
+.drop-box {
+  border: 2px dashed var(--accent);
+  border-radius: 20px;
+  background: var(--surface);
+  padding: 40px 56px;
+  font-size: 20px;
+  font-weight: 600;
   text-align: center;
 }
-h1 { font-size: 28px; font-weight: 600; margin: 0 0 16px; }
-p { font-size: 15px; line-height: 1.4; color: var(--muted); margin: 8px 0; }
-p.en { font-size: 13px; }
-a { color: var(--accent); }
+
+/* ---------- lists ---------- */
+ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.row {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 14px 16px;
+}
+.row-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.row-bottom { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; flex-wrap: wrap; }
+.name { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.meta { font-size: 13px; color: var(--muted); }
+.meta-error { font-size: 13px; color: var(--error); }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.chip {
+  font-size: 13px;
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface-2);
+  color: var(--muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.chip.is-uploading { color: var(--text); }
+.chip.is-done { background: var(--progress-light); border-color: var(--progress-light); color: var(--text); }
+.chip.is-error { color: var(--error); background: var(--surface); }
+
+/* Green bar is the only progress indicator (spec #1). */
+.bar {
+  margin-top: 10px;
+  height: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  overflow: hidden;
+}
+.fill {
+  height: 100%;
+  width: 0;
+  background: var(--progress);
+  border-radius: 16px;
+  transition: width .15s linear;
+}
+
+/* ---------- waiting screen ---------- */
+#waiting-section { text-align: center; padding: 48px 28px; }
+#waiting-section h2 { font-size: 28px; margin-bottom: 8px; }
+#waiting-error { font-size: 13px; color: var(--error); }
+
+#empty-state { text-align: center; padding: 8px 0 4px; }
+
+.warning { font-size: 13px; color: var(--muted); text-align: center; margin: 4px 0 0; }
+
+/* ---------- toast: red only for errors with an action ---------- */
+#toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 40;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  max-width: min(560px, calc(100% - 40px));
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--error);
+  border-radius: 16px;
+  padding: 14px 16px;
+  transition: opacity .15s ease;
+}
+#toast-text { font-size: 15px; color: var(--error); }
+#toast-close {
+  border: none;
+  background: none;
+  font-size: 15px;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 0 4px;
+}
+
+@media (max-width: 560px) {
+  .top { padding-top: 24px; }
+  .card { padding: 20px; }
+  .row-bottom { flex-direction: column; align-items: flex-start; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}
 </style>
 </head>
 <body>
+
+<header class="top">
+  <div class="brand">
+    <h1>dconnect</h1>
+    <span class="pill" id="status-pill">
+      <span class="dot"></span>
+      <span id="status-text"></span>
+    </span>
+  </div>
+  <div class="address">
+    <span class="address-label" data-i18n="address_label"></span>
+    <code id="address-value"></code>
+    <button type="button" class="btn btn-accent btn-sm" id="copy-button" data-i18n="copy_address"></button>
+  </div>
+</header>
+
 <main>
-  <h1>dconnect</h1>
-  <p>Заглушка. Полноценная страница появится в задаче&nbsp;#6.</p>
-  <p class="en" lang="en">Placeholder. The full page arrives with issue&nbsp;#6.</p>
+  <section class="card" id="drop-zone">
+    <p class="dz-title" data-i18n="drop_here"></p>
+    <button type="button" class="btn" id="pick-button" data-i18n="pick_files"></button>
+    <input type="file" multiple id="file-input" hidden>
+  </section>
+
+  <section class="card" id="queue-section" hidden>
+    <h2 data-i18n="queue_title"></h2>
+    <ul id="queue-list"></ul>
+  </section>
+
+  <section class="card" id="waiting-section" hidden>
+    <h2 data-i18n="waiting_title"></h2>
+    <p class="muted" data-i18n="waiting_hint"></p>
+    <p id="waiting-error" hidden></p>
+  </section>
+
+  <section class="card" id="files-section" hidden>
+    <h2 data-i18n="files_title"></h2>
+    <div id="incoming-group" hidden>
+      <h3 data-i18n="incoming_group"></h3>
+      <ul id="incoming-list"></ul>
+    </div>
+    <div id="outgoing-group" hidden>
+      <h3 data-i18n="outgoing_group"></h3>
+      <ul id="outgoing-list"></ul>
+    </div>
+    <div id="empty-state" hidden>
+      <p data-i18n="no_files"></p>
+      <p class="muted" data-i18n="no_files_description"></p>
+    </div>
+  </section>
+
+  <p class="warning" data-i18n="network_warning"></p>
 </main>
+
+<div id="drop-overlay" hidden>
+  <div class="drop-box" data-i18n="drop_release"></div>
+</div>
+
+<div id="toast" role="status" aria-live="polite" hidden>
+  <span id="toast-text"></span>
+  <button type="button" id="toast-close" aria-label="✕">✕</button>
+</div>
+
+<noscript>
+  <!-- TODO(ru): not verbatim from spec #1 — owner review requested. -->
+  <p>Эта страница требует JavaScript. — This page needs JavaScript.</p>
+</noscript>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ==================================================================
+   * i18n — every user-visible string lives on this page (spec #1: the
+   * server returns machine codes only, the client maps them to text).
+   *
+   * TODO(ru): strings marked below are NOT verbatim from spec #1 /
+   * about-app.md (the spec does not define them) — owner review
+   * requested per AGENTS.md language policy. Unmarked RU strings are
+   * taken from spec #1 / strings.xml as-is.
+   * ================================================================== */
+
+  const preferredLanguage = (navigator.languages && navigator.languages[0]) || navigator.language || 'en';
+  const language = preferredLanguage.toLowerCase().indexOf('ru') === 0 ? 'ru' : 'en';
+
+  const TEXT = {
+    ru: {
+      status_running: 'dconnect работает',
+      status_waiting: 'Ожидание телефона…',
+      address_label: 'Адрес:',
+      copy_address: 'Копировать',
+      address_copied: 'Скопировано', /* TODO(ru) */
+      copy_failed: 'Не удалось скопировать', /* TODO(ru) */
+      drop_here: 'Перетащите файлы сюда', /* TODO(ru) */
+      drop_release: 'Отпустите файлы, чтобы загрузить', /* TODO(ru) */
+      pick_files: 'Выбрать файлы', /* TODO(ru) */
+      queue_title: 'Очередь загрузки', /* TODO(ru) */
+      waiting_title: 'Ожидание телефона…',
+      waiting_hint: 'Откройте приложение на телефоне — вкладка подключится сама.', /* TODO(ru) */
+      files_title: 'Все файлы', /* TODO(ru) */
+      incoming_group: 'На телефон',
+      outgoing_group: 'С телефона',
+      no_files: 'Нет файлов',
+      no_files_description: 'Перетащите файлы с ПК или выберите файл с телефона',
+      download: 'Скачать',
+      delete_from_list: 'Удалить из списка',
+      state_waiting: 'Ожидание',
+      state_uploading: 'Загрузка',
+      state_done: 'Готово', /* TODO(ru) */
+      state_error: 'Ошибка',
+      retry: 'Повторить',
+      remove_item: 'Убрать из очереди', /* TODO(ru) */
+      network_warning: 'Открыто всем в вашей Wi-Fi сети. Не используйте в публичных сетях.',
+      limit_label: 'лимит', /* TODO(ru) */
+      available_label: 'доступно', /* TODO(ru) */
+      per_second: '/с', /* TODO(ru) */
+      units: ['Б', 'КБ', 'МБ', 'ГБ', 'ТБ'], /* TODO(ru) */
+    },
+    en: {
+      status_running: 'dconnect is running',
+      status_waiting: 'Waiting for phone…',
+      address_label: 'Address:',
+      copy_address: 'Copy',
+      address_copied: 'Copied',
+      copy_failed: 'Copy failed',
+      drop_here: 'Drop files here',
+      drop_release: 'Release to upload',
+      pick_files: 'Choose files',
+      queue_title: 'Upload queue',
+      waiting_title: 'Waiting for phone…',
+      waiting_hint: 'Open the app on the phone — this tab will reconnect on its own.',
+      files_title: 'All files',
+      incoming_group: 'To phone',
+      outgoing_group: 'From phone',
+      no_files: 'No files',
+      no_files_description: 'Drag files from PC or select from phone',
+      download: 'Download',
+      delete_from_list: 'Delete from list',
+      state_waiting: 'Waiting',
+      state_uploading: 'Uploading',
+      state_done: 'Done',
+      state_error: 'Error',
+      retry: 'Retry',
+      remove_item: 'Remove from queue',
+      network_warning: 'Open to all in your Wi-Fi network. Do not use in public networks.',
+      limit_label: 'limit',
+      available_label: 'available',
+      per_second: '/s',
+      units: ['B', 'KB', 'MB', 'GB', 'TB'],
+    },
+  };
+
+  /* code -> text dictionary (spec #1 error table). `network_error` is a
+     client-side code for a lost connection; `_fallback` covers any code this
+     page does not know yet, so a new server code never breaks a cached tab. */
+  const ERROR_TEXT = {
+    ru: {
+      bad_request: 'Некорректный запрос', /* TODO(ru) */
+      not_found: 'Файл не найден', /* TODO(ru) */
+      forbidden_host: 'Доступ запрещён', /* TODO(ru) */
+      forbidden_origin: 'Доступ запрещён', /* TODO(ru) */
+      file_too_large: 'Файл больше лимита', /* TODO(ru) */
+      no_space: 'Недостаточно места на телефоне', /* TODO(ru) */
+      storage_unavailable: 'Хранилище телефона недоступно', /* TODO(ru) */
+      internal_error: 'Внутренняя ошибка сервера', /* TODO(ru) */
+      network_error: 'Нет связи с телефоном', /* TODO(ru) */
+      _fallback: 'Не удалось выполнить операцию',
+    },
+    en: {
+      bad_request: 'Bad request',
+      not_found: 'File not found',
+      forbidden_host: 'Access denied',
+      forbidden_origin: 'Access denied',
+      file_too_large: 'File exceeds the limit',
+      no_space: 'Not enough space on the phone',
+      storage_unavailable: 'Phone storage unavailable',
+      internal_error: 'Server error',
+      network_error: 'No connection to the phone',
+      _fallback: 'Could not complete the operation',
+    },
+  };
+
+  const FILE_ID_PATTERN = /^[a-f0-9]{6,32}$/;
+  const POLL_BACKOFF_MILLIS = [1000, 2000, 4000, 8000, 15000, 30000];
+  const PROGRESS_SAMPLE_MILLIS = 200;
+  const TOAST_AUTO_HIDE_MILLIS = 12000;
+
+  /* ==================================================================
+   * helpers
+   * ================================================================== */
+
+  function text(key) {
+    return TEXT[language][key];
+  }
+
+  /* Error message = dictionary text for the code + numeric data from the
+     response. Never a sentence built from server strings (spec #1). */
+  function errorMessage(code, payload) {
+    const dictionary = ERROR_TEXT[language];
+    const parts = [(code && dictionary[code]) || dictionary._fallback];
+    if (payload) {
+      if (typeof payload.limit_bytes === 'number') {
+        parts.push(text('limit_label') + ': ' + formatSize(payload.limit_bytes));
+      }
+      if (typeof payload.available_bytes === 'number') {
+        parts.push(text('available_label') + ': ' + formatSize(payload.available_bytes));
+      }
+    }
+    return parts.join(' · ');
+  }
+
+  function parseErrorPayload(responseText) {
+    try {
+      const payload = JSON.parse(responseText);
+      if (payload && typeof payload.error === 'string') {
+        return payload;
+      }
+    } catch (parseError) {
+      /* not JSON — the caller falls back to the generic text */
+    }
+    return null;
+  }
+
+  function formatSize(byteCount) {
+    if (!Number.isFinite(byteCount) || byteCount < 0) {
+      return '';
+    }
+    const units = text('units');
+    let value = byteCount;
+    let unitIndex = 0;
+    while (value >= 1024 && unitIndex < units.length - 1) {
+      value /= 1024;
+      unitIndex += 1;
+    }
+    if (unitIndex === 0) {
+      return Math.round(value) + ' ' + units[0];
+    }
+    const digits = value < 10 ? 1 : 0;
+    const roundedValue = value.toFixed(digits).replace(/\.0$/, '');
+    return roundedValue + ' ' + units[unitIndex];
+  }
+
+  function formatSpeed(bytesPerSecond) {
+    return formatSize(bytesPerSecond) + text('per_second');
+  }
+
+  function formatEta(totalBytes, loadedBytes, bytesPerSecond) {
+    if (bytesPerSecond <= 0) {
+      return '';
+    }
+    const remainingSeconds = Math.max(0, Math.round((totalBytes - loadedBytes) / bytesPerSecond));
+    const hours = Math.floor(remainingSeconds / 3600);
+    const minutes = Math.floor((remainingSeconds % 3600) / 60);
+    const seconds = remainingSeconds % 60;
+    const padNumber = (value) => String(value).padStart(2, '0');
+    if (hours > 0) {
+      return hours + ':' + padNumber(minutes) + ':' + padNumber(seconds);
+    }
+    return padNumber(minutes) + ':' + padNumber(seconds);
+  }
+
+  function formatDateTime(epochMillis) {
+    try {
+      return new Date(epochMillis).toLocaleString(language === 'ru' ? 'ru-RU' : 'en-US');
+    } catch (formatError) {
+      return '';
+    }
+  }
+
+  function progressPercent(loadedBytes, totalBytes) {
+    if (!(totalBytes > 0)) {
+      return 0;
+    }
+    return Math.min(100, Math.floor((loadedBytes * 100) / totalBytes));
+  }
+
+  function stateLabel(uploadState) {
+    const keyByState = {
+      waiting: 'state_waiting',
+      uploading: 'state_uploading',
+      done: 'state_done',
+      error: 'state_error',
+    };
+    return text(keyByState[uploadState] || 'state_waiting');
+  }
+
+  /* ==================================================================
+   * DOM references
+   * ================================================================== */
+
+  const statusPill = document.getElementById('status-pill');
+  const statusText = document.getElementById('status-text');
+  const addressValue = document.getElementById('address-value');
+  const copyButton = document.getElementById('copy-button');
+  const dropZone = document.getElementById('drop-zone');
+  const pickButton = document.getElementById('pick-button');
+  const fileInput = document.getElementById('file-input');
+  const queueSection = document.getElementById('queue-section');
+  const queueList = document.getElementById('queue-list');
+  const waitingSection = document.getElementById('waiting-section');
+  const waitingError = document.getElementById('waiting-error');
+  const filesSection = document.getElementById('files-section');
+  const incomingGroup = document.getElementById('incoming-group');
+  const incomingList = document.getElementById('incoming-list');
+  const outgoingGroup = document.getElementById('outgoing-group');
+  const outgoingList = document.getElementById('outgoing-list');
+  const emptyState = document.getElementById('empty-state');
+  const dropOverlay = document.getElementById('drop-overlay');
+  const toast = document.getElementById('toast');
+  const toastText = document.getElementById('toast-text');
+  const toastClose = document.getElementById('toast-close');
+
+  /* ==================================================================
+   * state
+   * ================================================================== */
+
+  const uploadQueue = [];
+  let isOnline = false;
+  let isUploading = false;
+  let pollFailureCount = 0;
+  let pollTimer = null;
+  let filesRequestInFlight = false;
+  let toastTimer = null;
+  let dragDepth = 0;
+
+  /* ==================================================================
+   * static language pass (elements with data-i18n)
+   * ================================================================== */
+
+  function applyStaticLanguage() {
+    document.documentElement.lang = language;
+    document.querySelectorAll('[data-i18n]').forEach((element) => {
+      element.textContent = text(element.dataset.i18n);
+    });
+  }
+
+  /* ==================================================================
+   * upload queue
+   * ================================================================== */
+
+  function addFiles(fileList) {
+    for (const file of fileList) {
+      uploadQueue.push({
+        fileObject: file,
+        fileName: file.name,
+        fileBytes: file.size,
+        totalBytes: file.size,
+        loadedBytes: 0,
+        speedBytesPerSecond: 0,
+        sampleTime: 0,
+        sampleBytes: 0,
+        state: 'waiting',
+        errorCode: null,
+        errorPayload: null,
+        request: null,
+        fillElement: null,
+        metaElement: null,
+      });
+    }
+    renderQueue();
+    pumpUploadQueue();
+  }
+
+  /* One POST /upload at a time (FR-3.1): every file is its own request,
+     the rest wait in the queue and survive any connection loss (FR-5.4). */
+  function pumpUploadQueue() {
+    if (!isOnline || isUploading) {
+      return;
+    }
+    const nextItem = uploadQueue.find((item) => item.state === 'waiting');
+    if (!nextItem) {
+      return;
+    }
+    isUploading = true;
+    nextItem.state = 'uploading';
+    renderQueue();
+    startUpload(nextItem);
+  }
+
+  function startUpload(item) {
+    item.loadedBytes = 0;
+    item.speedBytesPerSecond = 0;
+    item.sampleTime = 0;
+    item.sampleBytes = 0;
+
+    const request = new XMLHttpRequest();
+    item.request = request;
+    request.open('POST', '/upload');
+
+    request.upload.onprogress = (progressEvent) => handleUploadProgress(item, progressEvent);
+    request.onload = () => handleUploadLoad(item);
+    request.onerror = () => failUpload(item, 'network_error', null);
+    request.ontimeout = () => failUpload(item, 'network_error', null);
+    request.onabort = () => failUpload(item, 'network_error', null);
+
+    const formData = new FormData();
+    formData.append('file', item.fileObject, item.fileName);
+    request.send(formData);
+  }
+
+  function handleUploadProgress(item, progressEvent) {
+    /* A stray event after the row turned done/error must not move its bar. */
+    if (item.state !== 'uploading' || !progressEvent.lengthComputable) {
+      return;
+    }
+    item.loadedBytes = progressEvent.loaded;
+    if (progressEvent.total > 0) {
+      item.totalBytes = progressEvent.total;
+    }
+
+    const now = Date.now();
+    if (item.sampleTime === 0) {
+      item.sampleTime = now;
+      item.sampleBytes = progressEvent.loaded;
+    } else {
+      const elapsedSeconds = (now - item.sampleTime) / 1000;
+      if (elapsedSeconds >= PROGRESS_SAMPLE_MILLIS / 1000) {
+        const instantSpeed = (progressEvent.loaded - item.sampleBytes) / elapsedSeconds;
+        if (instantSpeed > 0) {
+          item.speedBytesPerSecond = item.speedBytesPerSecond > 0
+            ? item.speedBytesPerSecond * 0.7 + instantSpeed * 0.3
+            : instantSpeed;
+        }
+        item.sampleTime = now;
+        item.sampleBytes = progressEvent.loaded;
+      }
+    }
+    updateProgressDisplay(item);
+  }
+
+  function handleUploadLoad(item) {
+    /* XHR can report a terminal state more than once (load after error):
+       the slot is released only by the first report. */
+    if (!item.request) {
+      return;
+    }
+    const request = item.request;
+    const status = request.status;
+    if (status >= 200 && status < 300) {
+      item.state = 'done';
+      releaseUploadSlot(item);
+      renderQueue();
+      refreshFiles();
+      pumpUploadQueue();
+      return;
+    }
+    if (status === 0) {
+      failUpload(item, 'network_error', null);
+      return;
+    }
+    const payload = parseErrorPayload(request.responseText);
+    failUpload(item, payload ? payload.error : 'unknown', payload);
+  }
+
+  function failUpload(item, errorCode, payload) {
+    if (!item.request) {
+      return;
+    }
+    item.state = 'error';
+    item.errorCode = errorCode;
+    item.errorPayload = payload;
+    releaseUploadSlot(item);
+    renderQueue();
+    pumpUploadQueue();
+  }
+
+  function releaseUploadSlot(item) {
+    item.request = null;
+    isUploading = false;
+  }
+
+  function retryUpload(item) {
+    if (item.state !== 'error') {
+      return;
+    }
+    item.state = 'waiting';
+    item.loadedBytes = 0;
+    item.errorCode = null;
+    item.errorPayload = null;
+    renderQueue();
+    pumpUploadQueue();
+  }
+
+  function removeQueueItem(item) {
+    if (item.state === 'uploading') {
+      return;
+    }
+    const itemIndex = uploadQueue.indexOf(item);
+    if (itemIndex >= 0) {
+      uploadQueue.splice(itemIndex, 1);
+    }
+    renderQueue();
+  }
+
+  function renderQueue() {
+    queueSection.hidden = uploadQueue.length === 0;
+    queueList.textContent = '';
+    for (const item of uploadQueue) {
+      queueList.appendChild(buildQueueRow(item));
+    }
+  }
+
+  function buildQueueRow(item) {
+    const rowElement = document.createElement('li');
+    rowElement.className = 'row';
+
+    const topRow = document.createElement('div');
+    topRow.className = 'row-top';
+    const nameElement = document.createElement('span');
+    nameElement.className = 'name';
+    nameElement.textContent = item.fileName;
+    nameElement.title = item.fileName;
+    const chipElement = document.createElement('span');
+    chipElement.className = 'chip is-' + item.state;
+    chipElement.textContent = stateLabel(item.state);
+    topRow.append(nameElement, chipElement);
+
+    const barElement = document.createElement('div');
+    barElement.className = 'bar';
+    const fillElement = document.createElement('div');
+    fillElement.className = 'fill';
+    barElement.appendChild(fillElement);
+
+    const bottomRow = document.createElement('div');
+    bottomRow.className = 'row-bottom';
+    const metaElement = document.createElement('span');
+    metaElement.className = 'meta';
+    const actionsElement = document.createElement('span');
+    actionsElement.className = 'actions';
+
+    if (item.state === 'error') {
+      metaElement.className = 'meta meta-error';
+      metaElement.textContent = errorMessage(item.errorCode, item.errorPayload);
+      actionsElement.appendChild(buildActionButton(text('retry'), () => retryUpload(item)));
+    } else if (item.state === 'uploading') {
+      /* filled by updateProgressDisplay below */
+    } else {
+      metaElement.textContent = formatSize(item.fileBytes);
+      fillElement.style.width = item.state === 'done' ? '100%' : '0%';
+    }
+    if (item.state !== 'uploading') {
+      actionsElement.appendChild(buildRemoveButton(item));
+    }
+    bottomRow.append(metaElement, actionsElement);
+
+    rowElement.append(topRow, barElement, bottomRow);
+
+    item.fillElement = fillElement;
+    item.metaElement = metaElement;
+    if (item.state === 'uploading') {
+      updateProgressDisplay(item);
+    }
+    return rowElement;
+  }
+
+  function updateProgressDisplay(item) {
+    if (!item.fillElement || !item.metaElement) {
+      return;
+    }
+    const percent = progressPercent(item.loadedBytes, item.totalBytes);
+    item.fillElement.style.width = percent + '%';
+    const metaParts = [percent + '%'];
+    if (item.speedBytesPerSecond > 0) {
+      metaParts.push(formatSpeed(item.speedBytesPerSecond));
+      metaParts.push(formatEta(item.totalBytes, item.loadedBytes, item.speedBytesPerSecond));
+    }
+    item.metaElement.textContent = metaParts.join(' · ');
+  }
+
+  function buildActionButton(label, onClick) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn btn-neutral btn-sm';
+    button.textContent = label;
+    button.addEventListener('click', onClick);
+    return button;
+  }
+
+  function buildRemoveButton(item) {
+    const button = buildActionButton('✕', () => removeQueueItem(item));
+    button.className = 'btn btn-neutral btn-sm btn-icon';
+    button.setAttribute('aria-label', text('remove_item'));
+    button.title = text('remove_item');
+    return button;
+  }
+
+  /* ==================================================================
+   * file list
+   * ================================================================== */
+
+  function refreshFiles() {
+    if (filesRequestInFlight || !isOnline) {
+      return;
+    }
+    filesRequestInFlight = true;
+    fetch('/files', { cache: 'no-store' })
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error('files request failed');
+        }
+        return response.json();
+      })
+      .then((fileList) => renderFiles(fileList))
+      .catch(() => {
+        /* the next successful status poll retries */
+      })
+      .finally(() => {
+        filesRequestInFlight = false;
+      });
+  }
+
+  function renderFiles(fileList) {
+    const incomingFiles = Array.isArray(fileList.incoming) ? fileList.incoming : [];
+    const outgoingFiles = Array.isArray(fileList.outgoing) ? fileList.outgoing : [];
+    renderFileGroup(incomingList, incomingFiles);
+    renderFileGroup(outgoingList, outgoingFiles);
+    incomingGroup.hidden = incomingFiles.length === 0;
+    outgoingGroup.hidden = outgoingFiles.length === 0;
+    emptyState.hidden = incomingFiles.length > 0 || outgoingFiles.length > 0;
+  }
+
+  function renderFileGroup(listElement, files) {
+    listElement.textContent = '';
+    for (const fileEntry of files) {
+      /* Never build a URL from an id the server should not have sent. */
+      if (typeof fileEntry.id !== 'string' || !FILE_ID_PATTERN.test(fileEntry.id)) {
+        continue;
+      }
+      listElement.appendChild(buildFileRow(fileEntry));
+    }
+  }
+
+  function buildFileRow(fileEntry) {
+    const rowElement = document.createElement('li');
+    rowElement.className = 'row';
+
+    const topRow = document.createElement('div');
+    topRow.className = 'row-top';
+    const nameElement = document.createElement('span');
+    nameElement.className = 'name';
+    nameElement.textContent = typeof fileEntry.name === 'string' ? fileEntry.name : '';
+    nameElement.title = nameElement.textContent;
+    topRow.appendChild(nameElement);
+
+    const metaParts = [];
+    if (typeof fileEntry.size === 'number') {
+      metaParts.push(formatSize(fileEntry.size));
+    }
+    if (typeof fileEntry.createdAt === 'number' && fileEntry.createdAt > 0) {
+      metaParts.push(formatDateTime(fileEntry.createdAt));
+    }
+
+    const bottomRow = document.createElement('div');
+    bottomRow.className = 'row-bottom';
+    const metaElement = document.createElement('span');
+    metaElement.className = 'meta';
+    metaElement.textContent = metaParts.join(' · ');
+
+    const actionsElement = document.createElement('span');
+    actionsElement.className = 'actions';
+
+    const downloadLink = document.createElement('a');
+    downloadLink.className = 'btn btn-accent btn-sm';
+    downloadLink.href = '/files/' + fileEntry.id;
+    downloadLink.textContent = text('download');
+
+    const hideButton = buildActionButton(text('delete_from_list'), () => hideFile(fileEntry.id));
+
+    actionsElement.append(downloadLink, hideButton);
+    bottomRow.append(metaElement, actionsElement);
+    rowElement.append(topRow, bottomRow);
+    return rowElement;
+  }
+
+  /* "Delete from list" only: DELETE /files/{id} hides metadata, the bytes stay
+     in Downloads/dconnect (FR-3b.4) — this page never promises disk removal. */
+  function hideFile(fileId) {
+    fetch('/files/' + fileId, { method: 'DELETE' })
+      .then((response) => {
+        if (response.status === 204) {
+          refreshFiles();
+          return null;
+        }
+        if (response.status === 404) {
+          showToast(errorMessage('not_found', null));
+          return null;
+        }
+        return response.text().then((responseText) => {
+          const payload = parseErrorPayload(responseText);
+          showToast(errorMessage(payload ? payload.error : 'unknown', payload));
+        });
+      })
+      .catch(() => {
+        showToast(errorMessage('network_error', null));
+      });
+  }
+
+  /* ==================================================================
+   * toast
+   * ================================================================== */
+
+  function showToast(message) {
+    toastText.textContent = message;
+    toast.hidden = false;
+    if (toastTimer) {
+      clearTimeout(toastTimer);
+    }
+    toastTimer = setTimeout(hideToast, TOAST_AUTO_HIDE_MILLIS);
+  }
+
+  function hideToast() {
+    toast.hidden = true;
+    if (toastTimer) {
+      clearTimeout(toastTimer);
+      toastTimer = null;
+    }
+  }
+
+  /* ==================================================================
+   * status polling: FR-5.3 backoff 1 → 2 → 4 → 8 → 15 → 30 s,
+   * every 200 resets to 1 s and refreshes the file list
+   * ================================================================== */
+
+  function schedulePoll(delayMillis) {
+    if (pollTimer) {
+      clearTimeout(pollTimer);
+    }
+    pollTimer = setTimeout(pollStatus, delayMillis);
+  }
+
+  function pollStatus() {
+    fetch('/status', { cache: 'no-store' })
+      .then((response) => {
+        if (!response.ok) {
+          return response.text().then((responseText) => {
+            const payload = parseErrorPayload(responseText);
+            handlePollFailure(payload ? payload.error : 'unknown');
+          });
+        }
+        return response.json().then(handlePollSuccess);
+      })
+      .catch(() => {
+        handlePollFailure('network_error');
+      });
+  }
+
+  function handlePollSuccess() {
+    const cameBackOnline = !isOnline;
+    isOnline = true;
+    pollFailureCount = 0;
+    waitingError.hidden = true;
+    waitingError.textContent = '';
+    updateConnectionUI();
+    refreshFiles();
+    if (cameBackOnline) {
+      /* queued files start uploading again — the queue was never dropped */
+      pumpUploadQueue();
+    }
+    schedulePoll(POLL_BACKOFF_MILLIS[0]);
+  }
+
+  function handlePollFailure(errorCode) {
+    isOnline = false;
+    pollFailureCount += 1;
+    updateConnectionUI();
+    /* A server-side rejection (403 and friends) gets its own text; a plain
+       connection loss is already explained by the waiting title itself. */
+    if (errorCode === 'network_error' || errorCode === 'unknown') {
+      waitingError.hidden = true;
+      waitingError.textContent = '';
+    } else {
+      waitingError.textContent = errorMessage(errorCode, null);
+      waitingError.hidden = false;
+    }
+    const backoffIndex = Math.min(pollFailureCount - 1, POLL_BACKOFF_MILLIS.length - 1);
+    schedulePoll(POLL_BACKOFF_MILLIS[backoffIndex]);
+  }
+
+  function updateConnectionUI() {
+    statusPill.classList.toggle('is-online', isOnline);
+    statusText.textContent = text(isOnline ? 'status_running' : 'status_waiting');
+    waitingSection.hidden = isOnline;
+    filesSection.hidden = !isOnline;
+  }
+
+  /* ==================================================================
+   * address copy
+   * ================================================================== */
+
+  function copyAddress() {
+    const pageUrl = window.location.href;
+    const confirmCopied = () => {
+      copyButton.textContent = text('address_copied');
+      setTimeout(() => {
+        copyButton.textContent = text('copy_address');
+      }, 1500);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(pageUrl)
+        .then(confirmCopied)
+        .catch(() => fallbackCopy(pageUrl, confirmCopied));
+    } else {
+      fallbackCopy(pageUrl, confirmCopied);
+    }
+  }
+
+  /* http:// on a LAN address is not a secure context, so the async Clipboard
+     API is often unavailable — execCommand is the universal fallback. */
+  function fallbackCopy(value, onCopied) {
+    const temporaryInput = document.createElement('textarea');
+    temporaryInput.value = value;
+    temporaryInput.setAttribute('readonly', '');
+    temporaryInput.style.position = 'fixed';
+    temporaryInput.style.opacity = '0';
+    document.body.appendChild(temporaryInput);
+    temporaryInput.select();
+    let copied = false;
+    try {
+      copied = document.execCommand('copy');
+    } catch (copyError) {
+      copied = false;
+    }
+    document.body.removeChild(temporaryInput);
+    if (copied) {
+      onCopied();
+    } else {
+      showToast(text('copy_failed'));
+    }
+  }
+
+  /* ==================================================================
+   * drag & drop (FR-3.1) — active over the whole page, so a drop works
+   * on the waiting screen too and queued files are never lost
+   * ================================================================== */
+
+  function dragContainsFiles(dragEvent) {
+    const transfer = dragEvent.dataTransfer;
+    if (!transfer || !transfer.types) {
+      return false;
+    }
+    return Array.from(transfer.types).indexOf('Files') >= 0;
+  }
+
+  function showDropOverlay() {
+    dropOverlay.hidden = false;
+    dropZone.classList.add('is-over');
+  }
+
+  function hideDropOverlay() {
+    dropOverlay.hidden = true;
+    dropZone.classList.remove('is-over');
+  }
+
+  window.addEventListener('dragenter', (dragEvent) => {
+    if (!dragContainsFiles(dragEvent)) {
+      return;
+    }
+    dragEvent.preventDefault();
+    dragDepth += 1;
+    showDropOverlay();
+  });
+
+  window.addEventListener('dragover', (dragEvent) => {
+    if (!dragContainsFiles(dragEvent)) {
+      return;
+    }
+    /* Without preventDefault the browser opens the dropped file instead. */
+    dragEvent.preventDefault();
+  });
+
+  window.addEventListener('dragleave', () => {
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0) {
+      hideDropOverlay();
+    }
+  });
+
+  window.addEventListener('drop', (dragEvent) => {
+    dragEvent.preventDefault();
+    dragDepth = 0;
+    hideDropOverlay();
+    const droppedFiles = dragEvent.dataTransfer ? dragEvent.dataTransfer.files : null;
+    if (droppedFiles && droppedFiles.length > 0) {
+      addFiles(droppedFiles);
+    }
+  });
+
+  /* ==================================================================
+   * init
+   * ================================================================== */
+
+  function initialize() {
+    applyStaticLanguage();
+    addressValue.textContent = window.location.host;
+
+    pickButton.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', () => {
+      if (fileInput.files && fileInput.files.length > 0) {
+        addFiles(fileInput.files);
+      }
+      /* Reset so picking the same file again fires `change`. */
+      fileInput.value = '';
+    });
+    copyButton.addEventListener('click', copyAddress);
+    toastClose.addEventListener('click', hideToast);
+
+    renderQueue();
+    /* Offline until the first poll answers — the waiting screen is the
+       initial state, the queue below it accepts files right away. */
+    updateConnectionUI();
+    pollStatus();
+  }
+
+  initialize();
+})();
+</script>
 </body>
 </html>
