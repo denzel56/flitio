@@ -110,7 +110,7 @@ scripts/smoke-test.sh               — e2e проверка
 - `GET /files/{id}` — бинарный поток, `HEAD` без тела, `404` при id не по `^[a-f0-9]{6,32}$`.
 - `DELETE /files/{id}` — **только скрытие из списка**, файл на диске остаётся. Параметра `purge` не существует.
 - `GET /status` — для polling вкладки.
-- `GET /` и `/assets/*` — статика из APK.
+- `GET /`, `/assets/*` и корневые файлы страницы (`styles.css`, `js/*`) — статика из APK; в `index.html` относительные пути (решение владельца, PR #24).
 - Все ответы: `Cache-Control: no-store`; ошибки `{"error":"<код>","message":"<текст>"}`.
 - **`Host`-валидация** (`*.local`, `localhost`, приватные IP) → иначе `403` (анти-DNS-rebinding).
 
