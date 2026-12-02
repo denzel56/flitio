@@ -38,6 +38,15 @@ class FileRepository(
         /** Fallback MIME type when the extension is unknown (spec #1). */
         const val DEFAULT_MIME = "application/octet-stream"
 
+        /**
+         * Spec #1 id contract: 6–32 lowercase hex chars, enforced by
+         * `GET/DELETE /files/{id}`. Also applied in [getVisibleFiles]: records
+         * written before #11 stored a dashed UUID (36 chars with `-`), which can
+         * never pass the regex — such ids are dropped from the list instead of
+         * being handed out with a `url` that 404s (PR #23 review).
+         */
+        internal val FILE_ID_PATTERN = Regex("^[a-f0-9]{6,32}$")
+
         /** Extension → MIME map used when saving; responses read the stored value. */
         private val MIME_BY_EXTENSION =
             mapOf(
@@ -303,10 +312,10 @@ class FileRepository(
 
     /**
      * Generate a unique file ID: UUID without dashes — 32 lowercase hex chars.
-     * Matches the spec #1 validation regex `^[a-f0-9]{6,32}$` enforced by
+     * Matches the spec #1 validation regex [FILE_ID_PATTERN] enforced by
      * `GET/DELETE /files/{id}` (issue #11), so every `url` handed out by
-     * `POST /upload` stays fetchable. Dashed legacy UUIDs no longer validate
-     * (pre-release data only).
+     * `POST /upload` stays fetchable. Dashed legacy UUIDs no longer validate and
+     * are filtered out of [getVisibleFiles] (pre-release data only).
      */
     private fun generateUniqueId(): String = UUID.randomUUID().toString().replace("-", "")
 
@@ -416,6 +425,9 @@ class FileRepository(
         synchronized(metadataLock) {
             val existingIds = storage.existingIdsInDirectory(DIRECTORY_LIKE_PATTERN)
             return getActiveFilesList().mapNotNull { id ->
+                // Legacy dashed UUIDs can never be fetched (FILE_ID_PATTERN) —
+                // keeping them here would publish a `url` that answers 404.
+                if (!FILE_ID_PATTERN.matches(id)) return@mapNotNull null
                 val metadata = getFileMetadata(id) ?: return@mapNotNull null
                 if (metadata.hidden) return@mapNotNull null
                 val visible =

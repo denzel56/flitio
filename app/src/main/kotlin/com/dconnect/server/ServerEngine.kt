@@ -69,16 +69,19 @@ class ServerEngine(
     /**
      * The application module: plugins in strict order, then all routes.
      *
-     * Pipeline order matters (Ktor 3.0.3): `Host` validation and the activity
-     * counter live at the Plugins phase — before routing at Call — so a rejected
-     * request never reaches a handler and never refreshes the idle timer, while
-     * every accepted request (including `GET /status`, FR-5.2) does.
+     * Pipeline order matters (Ktor 3.0.3): the request guard (Host + Origin)
+     * and the activity counter live at the Plugins phase — before routing at
+     * Call — so a rejected request never reaches a handler and never refreshes
+     * the idle timer, while every accepted request (including `GET /status`,
+     * FR-5.2) does.
      */
     private fun Application.dconnectModule() {
         installNoStore()
-        installHostValidation()
+        installRequestGuard()
         intercept(ApplicationCallPipeline.Plugins) {
-            // Registered after Host validation: only accepted requests count as activity.
+            // Registered after the guard: only accepted requests count as activity.
+            // FR-5.2 counts GET /status as activity as well — #13 must account for
+            // a background tab polling /status, or the idle-timer never fires.
             lastActivityAtMillis = System.currentTimeMillis()
         }
 
@@ -149,11 +152,15 @@ class ServerEngine(
         get() = configuredPort
 
     /**
-     * Get the bound addresses (for UI/status).
-     * Returns the actual network addresses where the server is bound.
+     * Addresses advertised by `GET /status`.
+     *
+     * Stub until #14: only the mDNS name is reported. The bind address
+     * `0.0.0.0` is deliberately NOT listed — it is not connectable — and real
+     * LAN IPs appear here once NetworkMonitor/mDNS (#14/#16) are wired.
+     * Shape (`addresses[]` present) is what the contract tests assert.
      */
     val addresses: List<String>
-        get() = listOf("0.0.0.0:$port", appIdManager.hostName)
+        get() = listOf(appIdManager.hostName)
 
     /**
      * Exception hierarchy for server start failures.

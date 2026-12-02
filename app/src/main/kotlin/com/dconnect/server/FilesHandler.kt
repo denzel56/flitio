@@ -72,8 +72,8 @@ fun Routing.filesHandler(repository: FileRepository) {
     }
 }
 
-/** Spec #1: file ids are 6–32 lowercase hex chars (see FileRepository.generateUniqueId). */
-private val FILE_ID_PATTERN = Regex("^[a-f0-9]{6,32}$")
+/** Spec #1: file ids are 6–32 lowercase hex chars (see [FileRepository.FILE_ID_PATTERN]). */
+private val FILE_ID_PATTERN = FileRepository.FILE_ID_PATTERN
 
 private const val DOWNLOAD_BUFFER_SIZE = 8 * 1024
 
@@ -99,6 +99,9 @@ private suspend fun RoutingContext.respondFileById(
     val contentType = contentTypeFor(opened.metadata.mime)
     // Set before respond(): response headers are merged into every answer.
     call.response.header(HttpHeaders.ContentDisposition, contentDisposition(opened.metadata.name))
+    // Range requests are out of MVP scope (spec #1): tell the client explicitly
+    // instead of letting it discover mid-download that resume is impossible.
+    call.response.header(HttpHeaders.AcceptRanges, "none")
 
     if (headOnly) {
         // Probe that the bytes still exist so HEAD and GET agree on 404/200.

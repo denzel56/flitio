@@ -1,6 +1,7 @@
 package com.dconnect.server
 
 import android.content.Context
+import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import com.dconnect.storage.AppIdManager
 import com.dconnect.storage.FakeFileStorage
@@ -36,9 +37,9 @@ import java.io.ByteArrayInputStream
  * `GET/HEAD /files/{id}` headers and body, `DELETE` hide semantics, id regex,
  * `403 forbidden_host` and `Cache-Control: no-store` on every answer.
  *
- * The test client sends no `Host` header by default and [installHostValidation]
+ * The test client sends no `Host` header by default and [installRequestGuard]
  * rejects a missing one, so plain requests go through the *Ok helpers that pin
- * `Host: localhost`; the Host-specific tests override it explicitly.
+ * `Host: localhost`; the Host/Origin-specific tests override it explicitly.
  */
 @RunWith(RobolectricTestRunner::class)
 class FilesHandlerTest {
@@ -68,6 +69,17 @@ class FilesHandlerTest {
             .commit()
     }
 
+    /** Stage an outgoing copy through the repository (spec #4 → `outgoing[]`). */
+    private fun stageOutgoing(
+        name: String,
+        content: String,
+    ): String {
+        val source = Uri.parse("content://media/external/file/77")
+        storage.registerInput(source) { ByteArrayInputStream(content.toByteArray()) }
+        val staged = repository.stageOutgoing(source, name)
+        return repository.getVisibleFiles().single { it.cachePath == staged.absolutePath }.id
+    }
+
     private fun save(
         name: String,
         content: String,
@@ -85,13 +97,13 @@ class FilesHandlerTest {
         testApplication {
             application {
                 installNoStore()
-                installHostValidation()
+                installRequestGuard()
                 routing {
                     filesHandler(repository)
                     statusHandler(
                         repository = repository,
                         port = 17321,
-                        addresses = { listOf("0.0.0.0:17321", "dconnect-test.local") },
+                        addresses = { listOf("dconnect-test.local") },
                         startedAt = { 1_000L },
                         lastActivityAt = { 2_000L },
                     )
@@ -126,7 +138,9 @@ class FilesHandlerTest {
         startServer {
             val id = save("отчёт.pdf", "hello")
 
-            val json = JSONObject(client.getOk("/files").bodyAsText())
+            val response = client.getOk("/files")
+            assertEquals("no-store", response.headers[HttpHeaders.CacheControl])
+            val json = JSONObject(response.bodyAsText())
             val incoming = json.getJSONArray("incoming")
             assertEquals(1, incoming.length())
 
@@ -141,6 +155,44 @@ class FilesHandlerTest {
             assertEquals(0, json.getJSONArray("outgoing").length())
         }
 
+    // --------------------------------------------------------------- outgoing
+
+    @Test
+    fun `GET files lists staged outgoing files`() =
+        startServer {
+            val id = stageOutgoing("report.pdf", "outgoing-bytes")
+
+            val response = client.getOk("/files")
+            assertEquals("no-store", response.headers[HttpHeaders.CacheControl])
+            val json = JSONObject(response.bodyAsText())
+            assertEquals(0, json.getJSONArray("incoming").length())
+
+            val outgoing = json.getJSONArray("outgoing")
+            assertEquals(1, outgoing.length())
+            val item = outgoing.getJSONObject(0)
+            assertEquals(id, item.getString("id"))
+            assertEquals("report.pdf", item.getString("name"))
+            assertEquals(14L, item.getLong("size"))
+            assertEquals("application/pdf", item.getString("mime"))
+            assertTrue(item.getLong("createdAt") > 0L)
+            assertEquals("/files/$id", item.getString("url"))
+            assertEquals("outgoing", item.getString("direction"))
+        }
+
+    @Test
+    fun `GET files by id serves the outgoing cache copy`() =
+        startServer {
+            val id = stageOutgoing("out.txt", "cached-bytes")
+
+            val response = client.getOk("/files/$id")
+            assertEquals(HttpStatusCode.OK, response.status)
+            assertEquals("no-store", response.headers[HttpHeaders.CacheControl])
+            assertEquals("12", response.headers[HttpHeaders.ContentLength])
+            assertEquals("none", response.headers[HttpHeaders.AcceptRanges])
+            assertEquals("text/plain", response.headers[HttpHeaders.ContentType]?.substringBefore(';'))
+            assertEquals("cached-bytes", response.bodyAsText())
+        }
+
     // ---------------------------------------------------------------- download
 
     @Test
@@ -152,6 +204,7 @@ class FilesHandlerTest {
             assertEquals(HttpStatusCode.OK, response.status)
             assertEquals("no-store", response.headers[HttpHeaders.CacheControl])
             assertEquals("11", response.headers[HttpHeaders.ContentLength])
+            assertEquals("none", response.headers[HttpHeaders.AcceptRanges])
             assertEquals("text/plain", response.headers[HttpHeaders.ContentType]?.substringBefore(';'))
             val disposition = response.headers[HttpHeaders.ContentDisposition]
             assertNotNull(disposition)
@@ -203,6 +256,7 @@ class FilesHandlerTest {
             val response = client.headOk("/files/$id")
             assertEquals(HttpStatusCode.OK, response.status)
             assertEquals("17", response.headers[HttpHeaders.ContentLength])
+            assertEquals("none", response.headers[HttpHeaders.AcceptRanges])
             assertNotNull(response.headers[HttpHeaders.ContentDisposition])
             assertEquals("no-store", response.headers[HttpHeaders.CacheControl])
             assertEquals("", response.bodyAsText())
@@ -251,18 +305,97 @@ class FilesHandlerTest {
             assertEquals(HttpStatusCode.NotFound, unknown.status)
         }
 
+    // ---------------------------------------------------------- cross-origin
+
+    @Test
+    fun `cross-site Origin gets 403 forbidden_origin`() =
+        startServer {
+            val response =
+                client.get("/files") {
+                    header(HttpHeaders.Host, "localhost")
+                    header(HttpHeaders.Origin, "http://evil.com")
+                }
+            assertEquals(HttpStatusCode.Forbidden, response.status)
+            assertEquals("forbidden_origin", JSONObject(response.bodyAsText()).getString("error"))
+            assertEquals("no-store", response.headers[HttpHeaders.CacheControl])
+        }
+
+    @Test
+    fun `Origin on another port than Host gets 403 forbidden_origin`() =
+        startServer {
+            val response =
+                client.get("/files") {
+                    header(HttpHeaders.Host, "localhost:17321")
+                    header(HttpHeaders.Origin, "http://localhost:8080")
+                }
+            assertEquals(HttpStatusCode.Forbidden, response.status)
+            assertEquals("forbidden_origin", JSONObject(response.bodyAsText()).getString("error"))
+        }
+
+    @Test
+    fun `same-origin Origin passes validation`() =
+        startServer {
+            val cases =
+                listOf(
+                    "localhost" to "http://localhost",
+                    "localhost:17321" to "http://localhost:17321",
+                    "192.168.1.42:17321" to "http://192.168.1.42:17321",
+                )
+            for ((host, origin) in cases) {
+                val response =
+                    client.get("/status") {
+                        header(HttpHeaders.Host, host)
+                        header(HttpHeaders.Origin, origin)
+                    }
+                assertEquals("origin=$origin", HttpStatusCode.OK, response.status)
+            }
+        }
+
+    @Test
+    fun `cross-site non-GET is rejected even with a matching Origin`() =
+        startServer {
+            val response =
+                client.delete("/files/abcdef1234") {
+                    header(HttpHeaders.Host, "localhost")
+                    header(HttpHeaders.Origin, "http://localhost")
+                    header("Sec-Fetch-Site", "cross-site")
+                }
+            assertEquals(HttpStatusCode.Forbidden, response.status)
+            assertEquals("forbidden_origin", JSONObject(response.bodyAsText()).getString("error"))
+            // The guard ran before routing: no file was hidden.
+            assertEquals(HttpStatusCode.NotFound, client.deleteOk("/files/abcdef1234").status)
+        }
+
+    @Test
+    fun `cross-site GET navigation without Origin still reaches the app`() =
+        startServer {
+            // Top-level navigation carries no Origin — the saved-tab and
+            // link-open flows must keep working (spec #1 FR-1.x).
+            val response =
+                client.get("/files") {
+                    header(HttpHeaders.Host, "localhost")
+                    header("Sec-Fetch-Site", "cross-site")
+                }
+            assertEquals(HttpStatusCode.OK, response.status)
+        }
+
     // ------------------------------------------------------------------ status
 
     @Test
     fun `GET status returns all spec fields`() =
         startServer {
             save("one.txt", "1")
-            val json = JSONObject(client.getOk("/status").bodyAsText())
+            val response = client.getOk("/status")
+            assertEquals("no-store", response.headers[HttpHeaders.CacheControl])
+            val json = JSONObject(response.bodyAsText())
 
             assertEquals("running", json.getString("status"))
             assertTrue(json.getString("device").isNotEmpty())
             assertEquals(17321, json.getInt("port"))
-            assertEquals(2, json.getJSONArray("addresses").length())
+            val addresses = json.getJSONArray("addresses")
+            assertEquals(1, addresses.length())
+            assertEquals("dconnect-test.local", addresses.getString(0))
+            assertFalse(addresses.toString().contains("0.0.0.0"))
             assertEquals(1_000L, json.getLong("serverStartedAt"))
             assertEquals(2_000L, json.getLong("lastActivityAt"))
             assertEquals(1, json.getJSONObject("files").getInt("incoming"))

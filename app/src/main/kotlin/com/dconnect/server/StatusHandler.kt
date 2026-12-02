@@ -19,9 +19,12 @@ import org.json.JSONObject
  * ```
  *
  * Timestamps are epoch millis (issue default). `addresses` and the timestamps
- * are supplied by [ServerEngine]; `serverStartedAt`/`lastActivityAt` also feed
- * the idle-timer of #13. `GET /status` counts as activity (FR-5.2) — the
- * activity interceptor runs before routing.
+ * are supplied by [ServerEngine] — until #14 the list is a `.local` stub, never
+ * the bind address `0.0.0.0` (see `ServerEngine.addresses`).
+ * `serverStartedAt`/`lastActivityAt` also feed the idle-timer of #13.
+ * `GET /status` counts as activity (FR-5.2) — the activity interceptor runs
+ * before routing, so #13 must not let a background tab's polling keep the
+ * server awake forever.
  */
 fun Routing.statusHandler(
     repository: FileRepository,
