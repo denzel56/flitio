@@ -3,46 +3,81 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- No forced dark theme: the light palette of spec #1 is light-only. -->
+<meta name="color-scheme" content="light">
 <title>dconnect</title>
-<style>
-:root {
-  --bg: #FAF9F5;
-  --surface: #FFFFFF;
-  --text: #1F1E1D;
-  --muted: #6B6A67;
-  --border: #E6E4DC;
-  --accent: #6C8EF5;
-}
-* { box-sizing: border-box; }
-body {
-  margin: 0;
-  min-height: 100vh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--bg);
-  color: var(--text);
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-}
-main {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 20px;
-  padding: 40px 44px;
-  max-width: 460px;
-  text-align: center;
-}
-h1 { font-size: 28px; font-weight: 600; margin: 0 0 16px; }
-p { font-size: 15px; line-height: 1.4; color: var(--muted); margin: 8px 0; }
-p.en { font-size: 13px; }
-a { color: var(--accent); }
-</style>
+<link rel="stylesheet" href="styles.css">
+<!-- Empty data URI: suppresses the favicon request (no 404 in the console). -->
+<link rel="icon" href="data:,">
 </head>
 <body>
+
+<header class="top">
+  <div class="brand">
+    <h1>dconnect</h1>
+    <span class="pill" id="status-pill">
+      <span class="dot"></span>
+      <span id="status-text"></span>
+    </span>
+  </div>
+  <div class="address">
+    <span class="address-label" data-i18n="address_label"></span>
+    <code id="address-value"></code>
+    <button type="button" class="btn btn-accent btn-sm" id="copy-button" data-i18n="copy_address"></button>
+  </div>
+</header>
+
 <main>
-  <h1>dconnect</h1>
-  <p>Заглушка. Полноценная страница появится в задаче&nbsp;#6.</p>
-  <p class="en" lang="en">Placeholder. The full page arrives with issue&nbsp;#6.</p>
+  <section class="card" id="drop-zone">
+    <p class="dz-title" data-i18n="drop_here"></p>
+    <button type="button" class="btn" id="pick-button" data-i18n="pick_files"></button>
+    <input type="file" multiple id="file-input" hidden>
+  </section>
+
+  <section class="card" id="queue-section" hidden>
+    <h2 data-i18n="queue_title"></h2>
+    <ul id="queue-list"></ul>
+  </section>
+
+  <section class="card" id="waiting-section" hidden>
+    <h2 data-i18n="waiting_title"></h2>
+    <p class="muted" data-i18n="waiting_hint"></p>
+    <p id="waiting-error" hidden></p>
+  </section>
+
+  <section class="card" id="files-section" hidden>
+    <h2 data-i18n="files_title"></h2>
+    <div id="incoming-group" hidden>
+      <h3 data-i18n="incoming_group"></h3>
+      <ul id="incoming-list"></ul>
+    </div>
+    <div id="outgoing-group" hidden>
+      <h3 data-i18n="outgoing_group"></h3>
+      <ul id="outgoing-list"></ul>
+    </div>
+    <div id="empty-state" hidden>
+      <p data-i18n="no_files"></p>
+      <p class="muted" data-i18n="no_files_description"></p>
+    </div>
+  </section>
+
+  <p class="warning" data-i18n="network_warning"></p>
 </main>
+
+<div id="drop-overlay" hidden>
+  <div class="drop-box" data-i18n="drop_release"></div>
+</div>
+
+<div id="toast" role="status" aria-live="polite" hidden>
+  <span id="toast-text"></span>
+  <button type="button" id="toast-close" aria-label="✕">✕</button>
+</div>
+
+<noscript>
+  <!-- TODO(ru): not verbatim from spec #1 — owner review requested. -->
+  <p>Эта страница требует JavaScript. — This page needs JavaScript.</p>
+</noscript>
+
+<script type="module" src="js/app.js"></script>
 </body>
 </html>

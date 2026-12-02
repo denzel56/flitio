@@ -6,7 +6,7 @@
 #       → cross-site DELETE 403
 #       → upload → list → HEAD → download → sha256/diff → hide → gone from list
 #       → file still on disk in Downloads/dconnect → status → GET / page
-#       → Cache-Control: no-store on success responses.
+#       → root-relative assets /styles.css + /js/app.js → Cache-Control: no-store.
 #
 # Requirements: adb in PATH (or ANDROID_HOME set), curl, sha256sum|shasum,
 # a device/emulator with dconnect installed and unlocked.
@@ -151,8 +151,14 @@ printf '%s' "$headers" | grep -qi '^HTTP/.* 200' || fail "GET / status not 200: 
 printf '%s' "$headers" | grep -qi '^content-type:.*text/html' || fail "GET / not text/html: $headers"
 curl -fsS "$BASE/" | grep -qi 'dconnect' || fail "GET / body has no dconnect marker"
 
+step "GET /styles.css and /js/app.js (root-relative assets, PR #24)"
+headers="$(curl -fsSI "$BASE/styles.css")" || fail "GET /styles.css"
+printf '%s' "$headers" | grep -qi '^HTTP/.* 200' || fail "/styles.css status not 200: $headers"
+printf '%s' "$headers" | grep -qi '^content-type:.*text/css' || fail "/styles.css not text/css: $headers"
+curl -fsS "$BASE/js/app.js" | grep -q 'initialize' || fail "GET /js/app.js has no module marker"
+
 step "Cache-Control: no-store on success responses"
-for path in /status /files /; do
+for path in /status /files / /styles.css; do
   headers="$(curl -sS -D - -o /dev/null "$BASE$path")" || fail "headers for $path"
   printf '%s' "$headers" | grep -qi '^cache-control: no-store' || fail "$path missing Cache-Control: no-store: $headers"
 done

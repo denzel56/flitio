@@ -50,6 +50,8 @@
 - `./gradlew :app:lintVitalRelease` — **0 errors**, обязательное условие любого PR.
 - `./gradlew :app:testDebugUnitTest` — unit-тесты.
 - `bash scripts/smoke-test.sh` — end-to-end через `adb forward` + `curl`.
+- Страница фронтенда открывается **только через сервер**: `adb forward tcp:17321 tcp:17321` → `http://127.0.0.1:17321/`. Файл `index.html` с диска не открывать — ES-модули и `fetch` из `file://` не работают.
+- Фронтенд-тесты: `node --test "scripts/frontend/*.test.mjs"` (без сборки, нужен Node 18+; glob в кавычках — каталог Node тестом не подхватывает).
 - Compose preview недоступен вне Android Studio — проверять на устройстве/эмуляторе.
 
 ## Работа с документацией: context7 — обязательный шаг
@@ -95,7 +97,9 @@ app/src/main/java/com/dconnect/
 ├── network/    NetworkMonitor (ConnectivityManager)
 └── ui/         MainActivity, MainScreen, MainViewModel, components/, theme/
 
-app/src/main/assets/index.html      — единственный файл фронтенда, ванильный JS
+app/src/main/assets/               — фронтенд без сборки (ванильный JS):
+│ index.html (разметка), styles.css (палитра в CSS-переменных),
+│ js/*.js (нативные ES-модули, js/app.js — точка входа)
 scripts/smoke-test.sh               — e2e проверка
 ```
 
@@ -106,13 +110,13 @@ scripts/smoke-test.sh               — e2e проверка
 - `GET /files/{id}` — бинарный поток, `HEAD` без тела, `404` при id не по `^[a-f0-9]{6,32}$`.
 - `DELETE /files/{id}` — **только скрытие из списка**, файл на диске остаётся. Параметра `purge` не существует.
 - `GET /status` — для polling вкладки.
-- `GET /` и `/assets/*` — статика из APK.
+- `GET /`, `/assets/*` и корневые файлы страницы (`styles.css`, `js/*`) — статика из APK; в `index.html` относительные пути (решение владельца, PR #24).
 - Все ответы: `Cache-Control: no-store`; ошибки `{"error":"<код>","message":"<текст>"}`.
 - **`Host`-валидация** (`*.local`, `localhost`, приватные IP) → иначе `403` (анти-DNS-rebinding).
 
 ### Дизайн — единый источник
 
-Палитра, скругления и типографика задаются один раз и дублируются как CSS-переменные в `index.html` и как константы Compose-темы. Текст, цвета и отступы не хардкодить в `@Composable` — только через тему и `strings.xml` (RU + EN).
+Палитра, скругления и типографика задаются один раз и дублируются как CSS-переменные в `styles.css` и как константы Compose-темы. Текст, цвета и отступы не хардкодить в `@Composable` — только через тему и `strings.xml` (RU + EN).
 
 ## Правила работы
 

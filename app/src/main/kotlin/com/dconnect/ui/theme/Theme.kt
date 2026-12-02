@@ -9,8 +9,12 @@ private val LightColorScheme =
     lightColorScheme(
         primary = Color(0xFF6C8EF5),
         secondary = Color(0xFF8FBF8F),
-        background = Color(0xFFFAF9F5),
-        surface = Color(0xFFFAF9F5),
+        background = Color(0xFFF7F7F8),
+        surface = Color(0xFFFFFFFF),
+        surfaceVariant = Color(0xFFF2F2F4),
+        onBackground = Color(0xFF1F1E1D),
+        onSurfaceVariant = Color(0xFF6E6E73),
+        outline = Color(0xFFE5E5E8),
         error = Color(0xFFC96A5E),
     )
 

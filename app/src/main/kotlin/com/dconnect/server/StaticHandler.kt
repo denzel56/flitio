@@ -4,6 +4,7 @@ import android.content.Context
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.withCharset
+import io.ktor.server.application.ApplicationCall
 import io.ktor.server.response.respondBytes
 import io.ktor.server.routing.Routing
 import io.ktor.server.routing.get
@@ -48,25 +49,63 @@ class StaticHandler(
     }
 }
 
-/** Route registration: `/` serves the placeholder page; the assets subtree serves static files. */
+/**
+ * Route registration (spec #1 + issue #6):
+ *  - `GET /` serves `index.html`;
+ *  - `GET /assets/<path>` serves the assets subtree (the spec #1 route);
+ *  - `GET /<path>` serves root-relative page files: `index.html` references
+ *    its css/js with relative paths (owner decision in PR #24 — the page must
+ *    also render when opened straight from disk), so a page served at `/`
+ *    requests `/styles.css` and `/js/app.js`.
+ *
+ * The tailcard route cannot shadow the API: Ktor resolves overlaps by selector
+ * quality — constant 1.0 > parameter 0.8 > tailcard 0.1 — so `/status`,
+ * `/files`, `/files/{id}` and `/assets/*` keep their own handlers (covered by
+ * StaticHandlerTest).
+ */
 fun Routing.staticHandler(assets: StaticHandler) {
-    get("/") {
-        val bytes = assets.indexHtml()
-        if (bytes == null) {
-            call.respondApiError(HttpStatusCode.NotFound, "not_found")
-        } else {
-            call.respondBytes(bytes, ContentType.Text.Html.withCharset(Charsets.UTF_8), HttpStatusCode.OK)
-        }
-    }
+    get("/") { respondIndex(call, assets) }
 
     get("/assets/{path...}") {
+        respondAsset(call, assets, call.parameters.getAll("path").orEmpty())
+    }
+
+    get("/{path...}") {
         val segments = call.parameters.getAll("path").orEmpty()
-        val bytes = assets.asset(segments.joinToString("/"))
-        if (bytes == null) {
-            call.respondApiError(HttpStatusCode.NotFound, "not_found")
+        // An empty tailcard can match `/` as well; the page answer must not
+        // depend on the quality race between the two registrations.
+        if (segments.isEmpty()) {
+            respondIndex(call, assets)
         } else {
-            call.respondBytes(bytes, contentTypeForAsset(segments.lastOrNull().orEmpty()), HttpStatusCode.OK)
+            respondAsset(call, assets, segments)
         }
+    }
+}
+
+/** `GET /` answer: `index.html` bytes or `404 not_found`. */
+private suspend fun respondIndex(
+    call: ApplicationCall,
+    assets: StaticHandler,
+) {
+    val bytes = assets.indexHtml()
+    if (bytes == null) {
+        call.respondApiError(HttpStatusCode.NotFound, "not_found")
+    } else {
+        call.respondBytes(bytes, ContentType.Text.Html.withCharset(Charsets.UTF_8), HttpStatusCode.OK)
+    }
+}
+
+/** Answer with an asset addressed by URL segments, or `404 not_found` (missing/traversal). */
+private suspend fun respondAsset(
+    call: ApplicationCall,
+    assets: StaticHandler,
+    segments: List<String>,
+) {
+    val bytes = assets.asset(segments.joinToString("/"))
+    if (bytes == null) {
+        call.respondApiError(HttpStatusCode.NotFound, "not_found")
+    } else {
+        call.respondBytes(bytes, contentTypeForAsset(segments.lastOrNull().orEmpty()), HttpStatusCode.OK)
     }
 }
 
