@@ -53,7 +53,7 @@ class StaticHandlerTest {
             block()
         }
 
-    private suspend fun HttpClient.getOk(path: String): HttpResponse = get(path) { header(HttpHeaders.Host, "localhost") }
+    private suspend fun HttpClient.getOk(path: String): HttpResponse = get(path) { header(HttpHeaders.Host, "localhost:17321") }
 
     @Test
     fun `GET serves index html from assets`() =

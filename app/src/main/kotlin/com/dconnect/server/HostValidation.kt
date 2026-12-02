@@ -1,5 +1,6 @@
 package com.dconnect.server
 
+import com.dconnect.BuildConfig
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
@@ -108,6 +109,22 @@ internal fun isAllowedOrigin(
     return parsedOrigin.port == (parsedHost.port ?: 80)
 }
 
+/**
+ * Third stage of [installRequestGuard]: the port in `Host` must be the port the
+ * server actually listens on ([BuildConfig.SERVER_PORT], absent → 80 per
+ * RFC 7230). Without this a `Host: 192.168.1.42:9999` + `Origin:
+ * http://192.168.1.42:9999` pair would agree with each other and pass the
+ * origin check (PR #23 iteration-2 review, item 2). Out-of-range or junk ports
+ * (`0`, `70000`, `abc`) never match either.
+ */
+internal fun isExpectedPort(
+    hostHeader: String?,
+    port: Int,
+): Boolean {
+    val authority = parseAuthority(hostHeader) ?: return false
+    return (authority.port ?: 80) == port
+}
+
 /** RFC1918 + loopback (`adb forward` smoke tests connect through 127.0.0.1). */
 private fun isPrivateIpv4(host: String): Boolean {
     val parts = host.split('.')
@@ -147,9 +164,9 @@ private fun isPrivateIpv6(host: String): Boolean {
 }
 
 /**
- * Request guard for spec #1 FR-6.2 / R4 (issue #11, PR #23 review) — two checks,
- * both run at the [ApplicationCallPipeline.Plugins] phase, strictly before
- * routing (Call phase), so a rejected request never reaches a handler:
+ * Request guard for spec #1 FR-6.2 / R4 (issue #11, PR #23 review) — three
+ * checks, all run at the [ApplicationCallPipeline.Plugins] phase, strictly
+ * before routing (Call phase), so a rejected request never reaches a handler:
  *
  *  1. **`Host` allowlist** (FR-6.2): only hosts a LAN browser legitimately uses:
  *     `*.local` (the mDNS name), `localhost` / `*.localhost`, private and
@@ -158,7 +175,11 @@ private fun isPrivateIpv6(host: String): Boolean {
  *     Anything else — including a missing or malformed `Host` — gets
  *     `403 forbidden_host` (spec #1 error table).
  *
- *  2. **Cross-origin check** (R4): `Host` alone does not stop DNS-rebinding —
+ *  2. **Port match** ([isExpectedPort]): `Host` must name the port the server
+ *     listens on, so a `Host`/`Origin` pair agreeing on a foreign port cannot
+ *     slip through stage 1 + 3. `403 forbidden_host`.
+ *
+ *  3. **Cross-origin check** (R4): `Host` alone does not stop DNS-rebinding —
  *     an internet page can `fetch()` the LAN address directly, where `Host`
  *     is a perfectly legal private IP. A request whose `Origin` names a
  *     different authority than `Host` is rejected with `403 forbidden_origin`,
@@ -172,10 +193,15 @@ private fun isPrivateIpv6(host: String): Boolean {
  * requests do not refresh the activity counter registered after this
  * interceptor (see [ServerEngine]).
  */
-internal fun Application.installRequestGuard() {
+internal fun Application.installRequestGuard(port: Int = BuildConfig.SERVER_PORT) {
     intercept(ApplicationCallPipeline.Plugins) {
         val host = call.request.headers[HttpHeaders.Host]
         if (!isAllowedHost(host)) {
+            call.respondApiError(HttpStatusCode.Forbidden, "forbidden_host")
+            finish()
+            return@intercept
+        }
+        if (!isExpectedPort(host, port)) {
             call.respondApiError(HttpStatusCode.Forbidden, "forbidden_host")
             finish()
             return@intercept

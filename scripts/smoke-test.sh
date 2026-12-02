@@ -2,7 +2,8 @@
 # End-to-end smoke test for issue #11 (spec #1 HTTP API).
 #
 # Flow: adb forward → launch app → status → evil-Host 403 → allowed-Host 200
-#       → cross-site Origin 403 / same-origin Origin 200 / cross-site DELETE 403
+#       → wrong-port Host 403 → cross-site Origin 403 / same-origin Origin 200
+#       → cross-site DELETE 403
 #       → upload → list → HEAD → download → sha256/diff → hide → gone from list
 #       → file still on disk in Downloads/dconnect → status → GET / page
 #       → Cache-Control: no-store on success responses.
@@ -64,13 +65,19 @@ code="$(curl -s -o /tmp/dconnect-host-body -w '%{http_code}' -H 'Host: evil.com'
 [ "$code" = "403" ] || fail "Host evil.com expected 403 got $code"
 grep -qF '"error":"forbidden_host"' /tmp/dconnect-host-body || fail "403 body is not forbidden_host JSON"
 
-step "Host: dconnect-ab12.local -> 200"
-code="$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: dconnect-ab12.local' "$BASE/status")"
-[ "$code" = "200" ] || fail "Host dconnect-ab12.local expected 200 got $code"
+step "Host: dconnect-ab12.local:17321 -> 200"
+code="$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: dconnect-ab12.local:17321' "$BASE/status")"
+[ "$code" = "200" ] || fail "Host dconnect-ab12.local:17321 expected 200 got $code"
 
-step "Host: 192.168.1.42 -> 200"
-code="$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: 192.168.1.42' "$BASE/status")"
-[ "$code" = "200" ] || fail "Host 192.168.1.42 expected 200 got $code"
+step "Host: 192.168.1.42:17321 -> 200"
+code="$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: 192.168.1.42:17321' "$BASE/status")"
+[ "$code" = "200" ] || fail "Host 192.168.1.42:17321 expected 200 got $code"
+
+step "Host with missing/foreign port -> 403 forbidden_host"
+for bad_host in 'localhost' '127.0.0.1:9999' 'dconnect-ab12.local:8080'; do
+  code="$(curl -s -o /dev/null -w '%{http_code}' -H "Host: $bad_host" "$BASE/status")"
+  [ "$code" = "403" ] || fail "Host $bad_host expected 403 got $code"
+done
 
 step "cross-site Origin -> 403 forbidden_origin"
 code="$(curl -s -o /tmp/dconnect-origin-body -w '%{http_code}' -H 'Origin: http://evil.com' "$BASE/status")"

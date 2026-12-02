@@ -101,4 +101,24 @@ class HostValidationTest {
         // nothing to compare against
         assertFalse(isAllowedOrigin("http://localhost", null))
     }
+
+    // ------------------------------------------------------------------- Port
+
+    @Test
+    fun `host port must match the server port`() {
+        assertTrue(isExpectedPort("localhost:17321", 17321))
+        assertTrue(isExpectedPort("192.168.1.42:17321", 17321))
+        assertTrue(isExpectedPort("[::1]:17321", 17321))
+        // An absent port implies 80 (RFC 7230) — never the server's port
+        assertFalse(isExpectedPort("localhost", 17321))
+        assertFalse(isExpectedPort("localhost:8080", 17321))
+        // Foreign, out-of-range and junk ports never match
+        assertFalse(isExpectedPort("192.168.1.42:9999", 17321))
+        assertFalse(isExpectedPort("192.168.1.42:70000", 17321))
+        assertFalse(isExpectedPort("192.168.1.42:0", 17321))
+        assertFalse(isExpectedPort(null, 17321))
+        assertFalse(isExpectedPort("not a host", 17321))
+        // A server on the default port accepts an absent one
+        assertTrue(isExpectedPort("localhost", 80))
+    }
 }

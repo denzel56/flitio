@@ -113,11 +113,11 @@ class FilesHandlerTest {
         }
 
     // Requests with an explicit allowed Host (see class KDoc).
-    private suspend fun HttpClient.getOk(path: String): HttpResponse = get(path) { header(HttpHeaders.Host, "localhost") }
+    private suspend fun HttpClient.getOk(path: String): HttpResponse = get(path) { header(HttpHeaders.Host, "localhost:17321") }
 
-    private suspend fun HttpClient.headOk(path: String): HttpResponse = head(path) { header(HttpHeaders.Host, "localhost") }
+    private suspend fun HttpClient.headOk(path: String): HttpResponse = head(path) { header(HttpHeaders.Host, "localhost:17321") }
 
-    private suspend fun HttpClient.deleteOk(path: String): HttpResponse = delete(path) { header(HttpHeaders.Host, "localhost") }
+    private suspend fun HttpClient.deleteOk(path: String): HttpResponse = delete(path) { header(HttpHeaders.Host, "localhost:17321") }
 
     // ------------------------------------------------------------------- lists
 
@@ -312,7 +312,7 @@ class FilesHandlerTest {
         startServer {
             val response =
                 client.get("/files") {
-                    header(HttpHeaders.Host, "localhost")
+                    header(HttpHeaders.Host, "localhost:17321")
                     header(HttpHeaders.Origin, "http://evil.com")
                 }
             assertEquals(HttpStatusCode.Forbidden, response.status)
@@ -337,9 +337,9 @@ class FilesHandlerTest {
         startServer {
             val cases =
                 listOf(
-                    "localhost" to "http://localhost",
                     "localhost:17321" to "http://localhost:17321",
                     "192.168.1.42:17321" to "http://192.168.1.42:17321",
+                    "dconnect-ab12.local:17321" to "http://dconnect-ab12.local:17321",
                 )
             for ((host, origin) in cases) {
                 val response =
@@ -356,8 +356,8 @@ class FilesHandlerTest {
         startServer {
             val response =
                 client.delete("/files/abcdef1234") {
-                    header(HttpHeaders.Host, "localhost")
-                    header(HttpHeaders.Origin, "http://localhost")
+                    header(HttpHeaders.Host, "localhost:17321")
+                    header(HttpHeaders.Origin, "http://localhost:17321")
                     header("Sec-Fetch-Site", "cross-site")
                 }
             assertEquals(HttpStatusCode.Forbidden, response.status)
@@ -373,7 +373,7 @@ class FilesHandlerTest {
             // link-open flows must keep working (spec #1 FR-1.x).
             val response =
                 client.get("/files") {
-                    header(HttpHeaders.Host, "localhost")
+                    header(HttpHeaders.Host, "localhost:17321")
                     header("Sec-Fetch-Site", "cross-site")
                 }
             assertEquals(HttpStatusCode.OK, response.status)
@@ -420,6 +420,19 @@ class FilesHandlerTest {
             for (host in listOf("dconnect-ab12.local:17321", "192.168.1.42:17321", "localhost:17321")) {
                 val response = client.get("/status") { header(HttpHeaders.Host, host) }
                 assertEquals("host=$host", HttpStatusCode.OK, response.status)
+            }
+        }
+
+    @Test
+    fun `Host with a missing or foreign port gets 403 forbidden_host`() =
+        startServer {
+            // The guard pins Host's port to BuildConfig.SERVER_PORT: an implied
+            // :80 or a foreign port can never pair up with a matching Origin
+            // (PR #23 iteration-2 review, item 2).
+            for (host in listOf("localhost", "192.168.1.42:9999", "dconnect-ab12.local:8080")) {
+                val response = client.get("/status") { header(HttpHeaders.Host, host) }
+                assertEquals("host=$host", HttpStatusCode.Forbidden, response.status)
+                assertEquals("forbidden_host", JSONObject(response.bodyAsText()).getString("error"))
             }
         }
 

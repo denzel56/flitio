@@ -69,11 +69,11 @@ class ServerEngine(
     /**
      * The application module: plugins in strict order, then all routes.
      *
-     * Pipeline order matters (Ktor 3.0.3): the request guard (Host + Origin)
-     * and the activity counter live at the Plugins phase — before routing at
-     * Call — so a rejected request never reaches a handler and never refreshes
-     * the idle timer, while every accepted request (including `GET /status`,
-     * FR-5.2) does.
+     * Pipeline order matters (Ktor 3.0.3): the request guard (Host allowlist +
+     * port + Origin) and the activity counter live at the Plugins phase —
+     * before routing at Call — so a rejected request never reaches a handler and
+     * never refreshes the idle timer, while every accepted request (including
+     * `GET /status`, FR-5.2) does.
      */
     private fun Application.dconnectModule() {
         installNoStore()
