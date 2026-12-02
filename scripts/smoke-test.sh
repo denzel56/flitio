@@ -2,8 +2,10 @@
 # End-to-end smoke test for issue #11 (spec #1 HTTP API).
 #
 # Flow: adb forward → launch app → status → evil-Host 403 → allowed-Host 200
+#       → cross-site Origin 403 / same-origin Origin 200 / cross-site DELETE 403
 #       → upload → list → HEAD → download → sha256/diff → hide → gone from list
-#       → file still on disk in Downloads/dconnect → status → GET / page.
+#       → file still on disk in Downloads/dconnect → status → GET / page
+#       → Cache-Control: no-store on success responses.
 #
 # Requirements: adb in PATH (or ANDROID_HOME set), curl, sha256sum|shasum,
 # a device/emulator with dconnect installed and unlocked.
@@ -70,6 +72,19 @@ step "Host: 192.168.1.42 -> 200"
 code="$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: 192.168.1.42' "$BASE/status")"
 [ "$code" = "200" ] || fail "Host 192.168.1.42 expected 200 got $code"
 
+step "cross-site Origin -> 403 forbidden_origin"
+code="$(curl -s -o /tmp/dconnect-origin-body -w '%{http_code}' -H 'Origin: http://evil.com' "$BASE/status")"
+[ "$code" = "403" ] || fail "cross-site Origin expected 403 got $code"
+grep -qF '"error":"forbidden_origin"' /tmp/dconnect-origin-body || fail "403 body is not forbidden_origin JSON"
+
+step "same-origin Origin -> 200"
+code="$(curl -s -o /dev/null -w '%{http_code}' -H "Origin: http://127.0.0.1:${PORT}" "$BASE/status")"
+[ "$code" = "200" ] || fail "same-origin Origin expected 200 got $code"
+
+step "Sec-Fetch-Site: cross-site DELETE -> 403 forbidden_origin"
+code="$(curl -s -o /dev/null -w '%{http_code}' -X DELETE -H "Origin: http://127.0.0.1:${PORT}" -H 'Sec-Fetch-Site: cross-site' "$BASE/files/abcdef1234")"
+[ "$code" = "403" ] || fail "cross-site DELETE expected 403 got $code"
+
 step "GET /files on possibly-empty list -> 200 with arrays"
 files="$(curl -fsS "$BASE/files")" || fail "GET /files"
 printf '%s' "$files" | grep -qF '"incoming"' || fail "GET /files missing incoming"
@@ -128,6 +143,12 @@ headers="$(curl -fsSI "$BASE/")" || fail "GET /"
 printf '%s' "$headers" | grep -qi '^HTTP/.* 200' || fail "GET / status not 200: $headers"
 printf '%s' "$headers" | grep -qi '^content-type:.*text/html' || fail "GET / not text/html: $headers"
 curl -fsS "$BASE/" | grep -qi 'dconnect' || fail "GET / body has no dconnect marker"
+
+step "Cache-Control: no-store on success responses"
+for path in /status /files /; do
+  headers="$(curl -sS -D - -o /dev/null "$BASE$path")" || fail "headers for $path"
+  printf '%s' "$headers" | grep -qi '^cache-control: no-store' || fail "$path missing Cache-Control: no-store: $headers"
+done
 
 echo "OK: all smoke checks passed"
 exit 0
