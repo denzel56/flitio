@@ -17,8 +17,8 @@ class App : Application() {
     }
 
     /**
-     * Starts the HTTP server once per process (issue #11 Q3 — minimal autostart;
-     * #12/#13 replace this with ServerService + ServerLifecycle + idle-timer).
+     * Starts the HTTP server once per process. Called by [com.dconnect.server.ServerService]
+     * (issue #12); #13 adds ServerLifecycle + idle-timer on top.
      * Safe to call repeatedly: an already-running engine is left untouched, and
      * a failed start is logged instead of crashing the app (FR-3b.7).
      */
@@ -40,6 +40,19 @@ class App : Application() {
             } catch (e: Exception) {
                 Log.e(TAG, "server start failed unexpectedly", e)
             }
+        }
+    }
+
+    /**
+     * Stops the HTTP server and releases the port (issue #12: called from
+     * `ServerService.onDestroy()` on a dedicated thread — Ktor's shutdown can
+     * block, which would be an ANR on the main thread). Idempotent: stopping an
+     * already-stopped engine is a no-op, so a repeated stop is harmless.
+     */
+    fun stopServer() {
+        synchronized(startLock) {
+            engine?.stop()
+            engine = null
         }
     }
 

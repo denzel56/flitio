@@ -2,6 +2,8 @@
     <string name="app_name">dconnect</string>
     <string name="server_started">dconnect работает</string>
     <string name="server_stopped">dconnect остановлен</string>
+    <string name="notification_channel_name">Файловый сервер</string>
+    <string name="notification_channel_description">Показывается, пока работает локальный файловый сервер</string>
     <string name="stop_server">Остановить</string>
     <string name="copy_address">Копировать</string>
     <string name="open_in_browser">Открыть в браузере</string>
