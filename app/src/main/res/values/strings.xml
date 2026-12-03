@@ -1,7 +1,6 @@
 <resources>
     <string name="app_name">dconnect</string>
     <string name="server_started">dconnect is running</string>
-    <string name="server_stopped">dconnect stopped</string>
     <string name="notification_channel_name">File server</string>
     <string name="notification_channel_description">Shown while the local file server is running</string>
     <string name="stop_server">Stop</string>

@@ -7,6 +7,7 @@ import com.dconnect.server.StaticHandler
 import com.dconnect.storage.AppIdManager
 import com.dconnect.storage.FileRepository
 import java.net.Inet4Address
+import java.net.InetAddress
 import java.net.NetworkInterface
 import java.util.concurrent.Executors
 
@@ -28,6 +29,15 @@ class App : Application() {
 
     /** One instance per process, shared by [startServer] and [serverAddress]. */
     private val appIdManager: AppIdManager by lazy { AppIdManager(this) }
+
+    /**
+     * One instance per process (PR #26 review): [FileRepository] owns a
+     * SharedPreferences handle and a `metadataLock` — recreating it on every
+     * stop/start would accumulate duplicate locks over the same prefs once #13
+     * cycles the server on the idle-timer. Stateless between calls, so sharing
+     * is safe.
+     */
+    private val fileRepository: FileRepository by lazy { FileRepository(this, appIdManager) }
 
     @Volatile private var engine: ServerEngine? = null
 
@@ -107,7 +117,7 @@ class App : Application() {
         val candidate =
             ServerEngine(
                 appIdManager = appIdManager,
-                repository = FileRepository(this, appIdManager),
+                repository = fileRepository,
                 staticContent = StaticHandler(this),
             )
         try {
@@ -121,22 +131,18 @@ class App : Application() {
     }
 
     /**
-     * First IPv4 of an up, non-loopback interface, preferring site-local
-     * (10/8, 172.16/12, 192.168/16) so a VPN/tunnel address does not win over
-     * the Wi-Fi one. Pure socket metadata — no disk or network I/O.
+     * Addresses of up, non-loopback interfaces — socket metadata only, no disk
+     * or network I/O. The picking itself is [pickLanAddress], extracted so it
+     * can be unit-tested without faking `NetworkInterface` (PR #26 review #6).
      */
     private fun lanIpv4(): String? =
         try {
-            val addresses =
-                NetworkInterface
-                    .getNetworkInterfaces()
-                    ?.toList()
-                    ?.filter { it.isUp && !it.isLoopback }
-                    ?.flatMap { it.inetAddresses.toList() }
-                    ?.filterIsInstance<Inet4Address>()
-                    ?.filterNot { it.isLoopbackAddress || it.isLinkLocalAddress }
-                    ?: emptyList()
-            (addresses.firstOrNull { it.isSiteLocalAddress } ?: addresses.firstOrNull())?.hostAddress
+            NetworkInterface
+                .getNetworkInterfaces()
+                ?.toList()
+                ?.filter { it.isUp && !it.isLoopback }
+                ?.flatMap { it.inetAddresses.toList() }
+                ?.let { pickLanAddress(it) }
         } catch (e: Exception) {
             null // enumeration unavailable → .local fallback
         }
@@ -144,4 +150,19 @@ class App : Application() {
     companion object {
         private const val TAG = "App"
     }
+}
+
+/**
+ * Picks the LAN address for `App.serverAddress` out of enumerated interface
+ * addresses (spec FR-1.2): IPv4 only, loopback and link-local dropped,
+ * site-local (10/8, 172.16/12, 192.168/16) preferred so a VPN/tunnel address
+ * never wins over the Wi-Fi one; falls back to the first remaining IPv4.
+ * Top-level `internal` so contract tests cover it directly (PR #26 review #6).
+ */
+internal fun pickLanAddress(addresses: List<InetAddress>): String? {
+    val ipv4 =
+        addresses
+            .filterIsInstance<Inet4Address>()
+            .filterNot { it.isLoopbackAddress || it.isLinkLocalAddress }
+    return (ipv4.firstOrNull { it.isSiteLocalAddress } ?: ipv4.firstOrNull())?.hostAddress
 }
