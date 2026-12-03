@@ -28,7 +28,7 @@
 | Язык / UI | Kotlin + Jetpack Compose (Material3), Android-only, без Compose Multiplatform |
 | HTTP-сервер | **Ktor Server, движок CIO, ветка 3.x** |
 | targetSdk | **36** |
-| minSdk | **34** (Android 14) — целевое устройство; Android 10 — отдельная задача после MVP |
+| minSdk | **31** (Android 12) — целевое устройство; Android 10 — отдельная задача после MVP |
 | Порт | `17321`, константа в `BuildConfig.SERVER_PORT` |
 | mDNS | `NsdManager` (без сторонних библиотек), имя `dconnect-<id>` |
 | Хранилище | `MediaStore.Downloads` + `RELATIVE_PATH=Downloads/dconnect/`
