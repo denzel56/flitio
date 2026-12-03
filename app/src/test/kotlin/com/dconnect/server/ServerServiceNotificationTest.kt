@@ -4,9 +4,7 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import com.dconnect.BuildConfig
 import com.dconnect.R
-import com.dconnect.storage.AppIdManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -18,8 +16,8 @@ import org.robolectric.Shadows.shadowOf
 
 /**
  * Issue #12: the FGS notification must carry the localized "dconnect is
- * running" title, the address, and a working Stop action; the channel must be
- * registered with `IMPORTANCE_LOW`.
+ * running" title, the address passed in by the caller, and a working Stop
+ * action; the channel must be registered with `IMPORTANCE_LOW`.
  */
 @RunWith(RobolectricTestRunner::class)
 class ServerServiceNotificationTest {
@@ -47,16 +45,15 @@ class ServerServiceNotificationTest {
 
     @Test
     fun `notification shows title, address and stop action`() {
-        val notification = buildServerNotification(context)
+        val address = "192.168.1.42:17321"
+        val notification = buildServerNotification(context, address)
 
         assertEquals(
             context.getString(R.string.server_started),
             notification.extras.getCharSequence(Notification.EXTRA_TITLE),
         )
-
-        val expectedAddress = "${AppIdManager(context).hostName}:${BuildConfig.SERVER_PORT}"
         assertEquals(
-            expectedAddress,
+            address,
             notification.extras.getCharSequence(Notification.EXTRA_TEXT),
         )
 

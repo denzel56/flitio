@@ -31,7 +31,13 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // FR-1.1: opening the activity starts the server — through ServerService
         // (issue #12) so it survives minimizing. Idle handling belongs to #13.
-        ContextCompat.startForegroundService(this, ServerService.startIntent(this))
+        // savedInstanceState == null: skip on recreation (rotation) — the service
+        // survives config changes, re-issuing would only repeat an idempotent
+        // start command (review #6). An explicit stop stays stopped until a fresh
+        // open of the activity.
+        if (savedInstanceState == null) {
+            ContextCompat.startForegroundService(this, ServerService.startIntent(this))
+        }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
         ) {

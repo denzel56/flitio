@@ -11,10 +11,8 @@ import android.content.pm.ServiceInfo
 import android.graphics.drawable.Icon
 import android.os.IBinder
 import com.dconnect.App
-import com.dconnect.BuildConfig
 import com.dconnect.MainActivity
 import com.dconnect.R
-import com.dconnect.storage.AppIdManager
 
 /**
  * Foreground service hosting the HTTP server (issue #12, spec FR-5.1).
@@ -27,18 +25,25 @@ import com.dconnect.storage.AppIdManager
  * Lifecycle:
  * - `MainActivity` starts it via `startForegroundService()` (FR-1.1);
  * - [onStartCommand] promotes to foreground immediately (the 5 s budget starts
- *   at `startForegroundService()`, so `startForeground()` comes first, the
- *   blocking server bind runs on its own thread afterwards);
- * - `ACTION_STOP` (notification button) leaves the foreground state and stops
- *   the service — [onDestroy] stops the server;
+ *   at `startForegroundService()`, so `startForeground()` comes first), then
+ *   hands the server start to [startHttpServer] — a seam that only enqueues on
+ *   `App`'s lifecycle thread, so nothing blocks the main thread;
+ * - `ACTION_STOP` (notification button) leaves the foreground state and calls
+ *   `stopSelf(startId)` — a newer start request wins over an older Stop;
+ * - [onDestroy] stops the server on **every in-process destroy path** (explicit
+ *   Stop, system stop, task removal). It is *not* called when the process is
+ *   killed: the kernel frees the port then, and `START_STICKY` restarts the
+ *   service, which restarts the server. **#13**: do not treat [onDestroy] as
+ *   the only signal that the server stopped — after process death there is no
+ *   [onDestroy] to observe;
  * - `START_STICKY`: the system restarts the service after the process is killed,
  *   so an open tab reconnects to a live server;
- * - `POST_NOTIFICATIONS` (API 33+) is requested by [MainActivity] but never
+ * - `POST_NOTIFICATIONS` (API 33+) is requested by `MainActivity` but never
  *   blocks startup: on refusal the server runs, only the notification is hidden.
  *
  * Idle-timer and the `ServerLifecycle` state machine are #13.
  */
-class ServerService : Service() {
+open class ServerService : Service() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel(this)
@@ -52,11 +57,13 @@ class ServerService : Service() {
         startId: Int,
     ): Int {
         if (intent?.action == ACTION_STOP) {
-            // Notification "Stop" button: drop the FGS and its notification now;
-            // onDestroy() stops the server. START_NOT_STICKY so an explicit stop
-            // is never undone by a system restart.
+            // Notification "Stop" button: drop the FGS and its notification now.
+            // stopSelf(startId) instead of stopSelf(): if a newer start request
+            // arrived (e.g. a recreated MainActivity), that request wins and the
+            // service stays alive — documented Service contract (review #3).
+            // START_NOT_STICKY so an explicit stop is never undone by a restart.
             stopForeground(Service.STOP_FOREGROUND_REMOVE)
-            stopSelf()
+            stopSelf(startId)
             return START_NOT_STICKY
         }
 
@@ -64,22 +71,33 @@ class ServerService : Service() {
         // within ~5 s regardless of how long the bind takes.
         startForeground(
             NOTIFICATION_ID,
-            buildServerNotification(this),
+            buildServerNotification(this, (application as App).serverAddress),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
         )
-        // The bind is blocking (NFR: never on the main thread). App.startServer()
-        // is idempotent, so repeated start commands just log and return.
-        Thread({ (application as App).startServer() }, "dconnect-server-start").start()
+        startHttpServer()
         return START_STICKY
     }
 
     override fun onDestroy() {
-        // Ktor stop() can block up to its shutdown timeout — running it on the
-        // main thread would be an ANR, so the stop gets its own thread. The
-        // engine reference is cleared under App's lock, so no server thread
-        // outlives the service once stopServer() returns.
-        Thread({ (application as App).stopServer() }, "dconnect-server-stop").start()
+        // Enqueued, not a detached thread: App's lifecycle queue keeps this stop
+        // behind any pending start. Ktor's shutdown can block up to its timeout,
+        // which would be an ANR on the main thread. See the class KDoc for what
+        // happens when the process dies instead of onDestroy running.
+        stopHttpServer()
         super.onDestroy()
+    }
+
+    /**
+     * Server lifecycle seams (issue #12 review): unit tests override these to
+     * observe start/stop without binding a real port. Production delegates to
+     * `App`, which enqueues on its single lifecycle thread.
+     */
+    protected open fun startHttpServer() {
+        (application as App).startServer()
+    }
+
+    protected open fun stopHttpServer() {
+        (application as App).stopServer()
     }
 
     companion object {
@@ -113,11 +131,17 @@ internal fun createNotificationChannel(context: Context) {
 
 /**
  * The persistent FGS notification (issue #12): title from `strings.xml`
- * (RU + EN), the address as text, and the "Stop" action wired to
+ * (RU + EN), [address] as text, and the "Stop" action wired to
  * [ServerService.ACTION_STOP]. `setOngoing(true)` keeps it from being swiped
  * away — the only way out is the Stop button or stopping the app.
+ *
+ * The address is passed in (`App.serverAddress`) so this builder does no I/O
+ * on the main thread (review #4).
  */
-internal fun buildServerNotification(context: Context): Notification {
+internal fun buildServerNotification(
+    context: Context,
+    address: String,
+): Notification {
     val stopIntent =
         PendingIntent.getService(
             context,
@@ -134,9 +158,6 @@ internal fun buildServerNotification(context: Context): Notification {
             Intent(context, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-    // Same source as ServerEngine.addresses (FR-1.2): the mDNS host name plus
-    // the port; #14 replaces it with the real Addresses model.
-    val address = "${AppIdManager(context).hostName}:${BuildConfig.SERVER_PORT}"
     val icon = Icon.createWithResource(context, R.drawable.ic_stat_notification)
     return Notification
         .Builder(context, CHANNEL_ID)
