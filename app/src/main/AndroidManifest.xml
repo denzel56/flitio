@@ -26,6 +26,13 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- FGS hosting the HTTP server (issue #12, FR-5.1). dataSync type is
+             declared here and passed to startForeground(); both FGS permissions
+             are already requested above. exported=false: only this app starts it. -->
+        <service
+            android:name=".server.ServerService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
     </application>
 
 </manifest>
