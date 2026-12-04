@@ -25,7 +25,9 @@ jobs:
         with:
           node-version: '20'
       - name: node --test scripts/frontend
-        run: node --test "scripts/frontend/*.test.mjs"
+        # Unquoted on purpose: bash expands the glob — Node 20 (test runtime)
+        # does not expand patterns itself (PR #29 review, CI failures).
+        run: node --test scripts/frontend/*.test.mjs
 
   android:
     name: Build + lint + unit tests
