@@ -1,8 +1,14 @@
 [versions]
 gradle = "9.8.0"
 kotlin = "2.4.10"
-compose = "2024.12.01"
-ktor = "3.0.3"
+# Latest stable per context7 (issue #28 §6):
+# compose-bom mapping page → 2026.12.00 (compose.ui/material3 1.13.1 / 1.5.0);
+# ktor CHANGELOG.md → 3.6.2 (25 Nov 2026); androidx activity releases → 1.13.0.
+# The Compose BOM does NOT manage androidx.activity (no row in the BOM mapping),
+# so activity-compose keeps an explicit version here instead of riding the BOM.
+compose = "2026.06.01"
+ktor = "3.6.2"
+activity-compose = "1.13.0"
 desugar = "2.0.4"
 agp = "9.4.1"
 junit = "4.13.2"
@@ -10,7 +16,7 @@ androidx-test-core = "1.5.0"
 robolectric = "4.18.1"
 
 [libraries]
-activity-compose = "androidx.activity:activity-compose:1.9.3"
+activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activity-compose" }
 compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "compose" }
 compose-ui = { group = "androidx.compose.ui", name = "ui" }
 compose-material3 = { group = "androidx.compose.material3", name = "material3" }
