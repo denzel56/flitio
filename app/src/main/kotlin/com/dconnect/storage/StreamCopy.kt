@@ -25,7 +25,9 @@ internal object StreamCopy {
         while (src.read(buffer).also { bytesRead = it } != -1) {
             // Enforce the limit before the chunk is written
             if (totalBytesRead + bytesRead > maxBytes) {
-                throw FileRepository.FileSaveException.FileTooLarge(maxBytes)
+                // Base type on purpose: this helper must not depend on the facade's
+                // nested classes; callers map it through [FileStoreException.code].
+                throw FileStoreException(FileErrorCode.FILE_TOO_LARGE)
             }
 
             dst.write(buffer, 0, bytesRead)

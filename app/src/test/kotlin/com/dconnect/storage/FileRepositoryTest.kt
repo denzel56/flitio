@@ -512,7 +512,7 @@ class FileRepositoryTest {
         // JSON round-trip with a quote in the name (PR #21 review: metadata must not
         // break on special characters)
         val json = "{\"id\":\"abc\",\"name\":\"weird\\\"name.txt\",\"size\":42,\"mediaStoreId\":7}"
-        val parsed = FileRepository.FileMetadata.fromJson(json)
+        val parsed = FileMetadata.fromJson(json)
         assertNotNull(parsed)
         assertEquals("weird\"name.txt", parsed!!.name)
         assertEquals(7L, parsed.mediaStoreId)

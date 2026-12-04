@@ -31,7 +31,7 @@ internal class MetadataStore(
     private val prefs: SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     /** Metadata by id; null for unknown ids or malformed JSON. */
-    fun get(id: String): FileRepository.FileMetadata? {
+    fun get(id: String): FileMetadata? {
         val json = prefs.getString(buildKey(id), null) ?: return null
         return FileMetadataJson.parse(json)
     }
@@ -43,7 +43,7 @@ internal class MetadataStore(
     }
 
     /** Append the id to the list and write its record in one commit. */
-    fun add(metadata: FileRepository.FileMetadata) {
+    fun add(metadata: FileMetadata) {
         synchronized(lock) {
             val filesString = prefs.getString(KEY_FILES_LIST, "") ?: ""
             val updatedFilesList =

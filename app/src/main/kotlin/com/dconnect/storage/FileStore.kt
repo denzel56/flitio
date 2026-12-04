@@ -36,28 +36,31 @@ enum class FileErrorCode {
 /**
  * Base exception of every file-store failure: a [FileErrorCode] plus the
  * original cause (whose message may aid logs). No repository-authored text.
+ *
+ * `open` (not `sealed`) so low-level helpers such as [StreamCopy] can throw it
+ * directly without depending on the facade's nested subclasses (PR #29 review,
+ * item 7); callers map it by [code], not by type.
  */
-sealed class FileStoreException(
+open class FileStoreException(
     val code: FileErrorCode,
     cause: Throwable? = null,
 ) : RuntimeException(cause?.message, cause)
 
 /**
  * The minimal surface of [FileRepository] that the HTTP handlers need
- * (issue #28 §3): `server/` depends on this interface, `App` injects the
+ * (issue #28 §3): `server/` depends on this interface and on plain types
+ * ([FileMetadata], [OpenedFile]) — never on the facade class; `App` injects the
  * repository implementation. Byte-level access stays behind [FileStorage].
- *
- * Types stay nested in [FileRepository] so its public API is unchanged.
  */
 interface FileStore {
     /** Metadata by id; null when the id is unknown. */
-    fun getFileMetadata(id: String): FileRepository.FileMetadata?
+    fun getFileMetadata(id: String): FileMetadata?
 
     /** Visible (not hidden) files; see [FileRepository.getVisibleFiles]. */
-    fun getVisibleFiles(): List<FileRepository.FileMetadata>
+    fun getVisibleFiles(): List<FileMetadata>
 
     /** A resolvable download source, or null (unknown id, hidden, bytes gone). */
-    fun openFile(id: String): FileRepository.OpenedFile?
+    fun openFile(id: String): OpenedFile?
 
     /** Hide a file from the list; the bytes stay on disk (FR-3b.4). */
     fun hideFile(id: String): Boolean
@@ -75,10 +78,10 @@ interface FileStore {
     ): String
 
     companion object {
-        /** [FileRepository.FileMetadata.direction] for files received from the browser. */
+        /** [FileMetadata.direction] for files received from the browser. */
         const val DIRECTION_INCOMING = "incoming"
 
-        /** [FileRepository.FileMetadata.direction] for files staged for the browser. */
+        /** [FileMetadata.direction] for files staged for the browser. */
         const val DIRECTION_OUTGOING = "outgoing"
 
         /** Fallback MIME type when the extension is unknown (spec #1). */

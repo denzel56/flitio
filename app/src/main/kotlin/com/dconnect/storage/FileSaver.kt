@@ -73,7 +73,7 @@ internal class FileSaver(
             val actualSize = writeFileContent(stored.uri, inputStream, maxBytes)
             storage.markComplete(stored.uri, actualSize)
             metadata.add(
-                FileRepository.FileMetadata(
+                FileMetadata(
                     id = id,
                     name = displayName,
                     size = actualSize,
@@ -90,8 +90,11 @@ internal class FileSaver(
             // ago and is still incomplete — never a user file (FR-3b.4/FR-3b.6).
             storage.delete(stored.uri)
             metadata.remove(id)
+            // FileStoreException passes through by code (incl. StreamCopy's
+            // FILE_TOO_LARGE) — only non-file failures become WRITE_FAILED
+            // (PR #29 review, item 7).
             throw when (e) {
-                is FileRepository.FileSaveException -> e
+                is FileStoreException -> e
                 else -> FileRepository.FileSaveException.WriteFailed(e)
             }
         }
@@ -127,7 +130,7 @@ internal class FileSaver(
             // Remove our own partial cache copy — not a user file.
             target.delete()
             throw when (e) {
-                is FileRepository.FileSaveException -> e
+                is FileStoreException -> e
                 else -> FileRepository.FileSaveException.WriteFailed(e)
             }
         }
@@ -137,7 +140,7 @@ internal class FileSaver(
         // system clears the cache, the file drops out of the list on the next
         // visibility check, mirroring FR-3b.5 for incoming files.
         metadata.add(
-            FileRepository.FileMetadata(
+            FileMetadata(
                 id = id,
                 name = name,
                 size = target.length(),

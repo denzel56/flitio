@@ -39,7 +39,10 @@ class App : Application() {
                 ServerEngine(
                     repository = fileRepository,
                     staticContent = StaticHandler(this),
-                    addressSupplier = { listOf(hostName) },
+                    // One source for every consumer: the notification, `GET /status`
+                    // and Running.addresses all show the same working address
+                    // (LAN IPv4 with fallback to .local) — PR #29 review, blocker 1.
+                    addressSupplier = { listOf(serverAddress) },
                 )
             },
         )
@@ -60,12 +63,14 @@ class App : Application() {
     }
 
     /**
-     * Address for the FGS notification: the LAN IPv4 that works today, because
-     * the mDNS name only resolves after #14 registers it (spec FR-1.2 — show
-     * `IP:port` until mDNS works; `0.0.0.0` is a bind address and is never
-     * shown). Falls back to `dconnect-<id>.local:port` when no interface is up.
-     * The IP is re-read on each call (socket metadata only, no I/O); the host
-     * name comes from the cache warmed in [onCreate].
+     * The address shown everywhere: in the FGS notification, in `GET /status`
+     * (`addresses[]`) and in [com.dconnect.server.ServerStatus.Running]: the LAN
+     * IPv4 that works today, because the mDNS name only resolves after #14
+     * registers it (spec FR-1.2 — show `IP:port` until mDNS works; `0.0.0.0`
+     * is a bind address and is never shown). Falls back to
+     * `dconnect-<id>.local:port` when no interface is up. The IP is re-read on
+     * each call (socket metadata only, no I/O); the host name comes from the
+     * cache warmed in [onCreate].
      */
     val serverAddress: String
         get() =

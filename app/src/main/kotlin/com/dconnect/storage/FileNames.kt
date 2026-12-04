@@ -44,7 +44,7 @@ internal object FileNames {
         // Ensure filename is not empty and has reasonable length
         val trimmed = sanitized.trim()
         if (trimmed.isEmpty()) {
-            return "file"
+            return UNNAMED
         }
 
         // Preserve extension and limit total length

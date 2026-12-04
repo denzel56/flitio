@@ -10,8 +10,9 @@ import java.io.InputStream
 /**
  * Facade over the file storage layer (issue #28 §4): the pre-split 705-line
  * class reduced to orchestration — mechanics live in [FileSaver] (save flows),
- * [MetadataStore] (records), [FileNames] (names), [MimeTypes], [StreamCopy]; the
- * nested types stay here so the public API and the tests are unchanged.
+ * [MetadataStore] (records), [FileNames] (names), [MimeTypes], [StreamCopy];
+ * the data types ([FileMetadata], [OpenedFile]) are top-level since PR #29
+ * review so `server/` never imports this class.
  * Invariants (spec #1): files in `Downloads/dconnect/` as `<id>__<sanitized-name>`;
  * `DELETE` only hides; the disk path never comes from a raw user name.
  */
@@ -140,21 +141,6 @@ class FileRepository(
         displayName: String,
     ): File = saver.stageOutgoing(source, displayName)
 
-    /** A resolvable download source: metadata + declared size + lazy stream opener. */
-    class OpenedFile(
-        val metadata: FileMetadata,
-        val size: Long,
-        private val streamOpener: () -> java.io.InputStream?,
-    ) {
-        /** Opens the content stream; null when the underlying file is gone. */
-        fun openStream(): java.io.InputStream? =
-            try {
-                streamOpener()
-            } catch (e: Exception) {
-                null
-            }
-    }
-
     /**
      * Repository failure: a [FileErrorCode] plus the cause — no text of its own
      * (issue #28 §4); [FileStoreException.code] feeds the single code → HTTP
@@ -175,26 +161,5 @@ class FileRepository(
         ) : FileSaveException(FileErrorCode.FILE_TOO_LARGE)
 
         class InvalidFileName : FileSaveException(FileErrorCode.INVALID_FILE_NAME)
-    }
-
-    /** Data class for file metadata (serialization in [FileMetadataJson]). */
-    data class FileMetadata(
-        val id: String,
-        val name: String,
-        val size: Long,
-        val hidden: Boolean = false,
-        val mediaStoreId: Long = -1L,
-        /** [DIRECTION_INCOMING] or [DIRECTION_OUTGOING]; defaults for pre-existing records. */
-        val direction: String = DIRECTION_INCOMING,
-        /** Epoch millis when the file was saved/staged; 0 for pre-existing records. */
-        val createdAt: Long = 0L,
-        /** Stored MIME type (spec #1); empty for pre-existing records → [DEFAULT_MIME]. */
-        val mime: String = "",
-        /** Absolute path of the staged cache copy; null for incoming files. */
-        val cachePath: String? = null,
-    ) {
-        companion object {
-            fun fromJson(json: String): FileMetadata? = FileMetadataJson.parse(json)
-        }
     }
 }
