@@ -42,9 +42,11 @@ jobs:
           cache: gradle
 
       - name: Install compileSdk platform
-        # `yes |` so a license prompt can never hang the job
-        # (PR #29 review, item 8). Compose 1.13.x needs 37.1+ → 37.2
-        run: yes | sdkmanager "platforms;android-37.2"
+        # `yes |` accepts licenses without hanging (PR #29 review, 8); the
+        # trailing test survives pipefail/SIGPIPE on the `yes` side.
+        run: |
+          yes | sdkmanager "platforms;android-37.2" || true
+          test -d "$ANDROID_HOME/platforms/android-37.2"
 
       - name: assembleDebug + lintVitalRelease + testDebugUnitTest
         run: >-

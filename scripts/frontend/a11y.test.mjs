@@ -40,8 +40,11 @@ test('upload/waiting errors are announced via role=alert', () => {
 test('drop zone is a labelled region and hides its visual overlay', () => {
   const zone = tagWithId('drop-zone');
   assert.match(zone, /role="region"/);
-  assert.match(zone, /aria-labelledby="dz-title"/);
-  assert.match(tagWithId('dz-title'), /class="dz-title"/);
+  // aria-labelledby must point at an element that actually exists — resolve
+  // the referenced id instead of asserting the class name (PR #29 review, 2).
+  const labelledBy = zone.match(/aria-labelledby="([^"]+)"/);
+  assert.ok(labelledBy, 'drop-zone has aria-labelledby');
+  tagWithId(labelledBy[1]); // asserts existence, fails when the id is missing
   assert.match(tagWithId('drop-overlay'), /aria-hidden="true"/);
 });
 
