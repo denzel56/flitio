@@ -1,12 +1,15 @@
 [versions]
 gradle = "9.8.0"
 kotlin = "2.4.10"
-# Latest stable per context7 (issue #28 §6):
-# compose-bom mapping page → 2026.12.00 (compose.ui/material3 1.13.1 / 1.5.0);
-# ktor CHANGELOG.md → 3.6.2 (25 Nov 2026); androidx activity releases → 1.13.0.
-# The Compose BOM does NOT manage androidx.activity (no row in the BOM mapping),
-# so activity-compose keeps an explicit version here instead of riding the BOM.
-compose = "2026.06.01"
+# Versions per context7 + resolve (issue #28 §6):
+# - compose BOM: last stable 2026.12.00 (ui/material3 1.13.1 / 1.5.0) — taken
+#   as-is: the owner installed SDK 37 (PR #29), which is exactly what compose
+#   1.13.x requires (checkDebugAarMetadata demanded compileSdk 37 on 2026.08+).
+# - ktor: CHANGELOG.md → 3.6.2 (25 Nov 2026, last stable 3.x).
+# - activity-compose: androidx activity releases → 1.13.0 (last stable); the
+#   Compose BOM does NOT manage androidx.activity (no row in the BOM mapping),
+#   so the version stays explicit here instead of riding the BOM.
+compose = "2026.12.00"
 ktor = "3.6.2"
 activity-compose = "1.13.0"
 desugar = "2.0.4"

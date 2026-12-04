@@ -5,7 +5,14 @@ plugins {
 
 android {
     namespace = "com.dconnect"
-    compileSdk = 36
+    // compileSdk 37 (minor 2) — SDK установлен владельцем (PR #29): compose 1.13.x
+    // требует compileSdk 37.1+ (checkDebugAarMetadata), базового 37.0 мало.
+    // targetSdk остаётся 36 (спека #1), minSdk — 31.
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
 
     sourceSets["main"].kotlin.srcDir("src/main/kotlin")
 
