@@ -34,6 +34,10 @@
 | JSON | `org.json` / строки. **Без kotlinx.serialization** |
 | Жизненный цикл | Foreground Service `dataSync` + idle-timer 10 мин |
 
+> **Источник правды по числам SDK и версиям библиотек — `README.md`**
+> (дублируется в `gradle/libs.versions.toml`). Меняешь версию — обновляй оба
+> файла, а таблицу выше не правь вручную без причины (PR #29 review).
+
 ### Запрещённые технологии — не предлагать и не добавлять
 
 - **Javalin / Jetty** — Servlet-контейнер не работает на Android.

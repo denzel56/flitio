@@ -43,7 +43,7 @@ issue #28 §6.
 | **minSdk** | **31** (Android 12) | устройство владельца, спека #1 / issue #28 §1 |
 | **targetSdk** | **37** | owner, PR #29 (комментарий к ревью): UI готов к edge-to-edge, поднять дешевле, чем после #16 |
 | **compileSdk** | **37** (minorApiLevel 2) | SDK 37 установлен владельцем (PR #29); compose 1.13.x требует 37.1+. **`compileSdk ≥ targetSdk` — осознанно**: API 37 доступен для компиляции, поведение целевое. |
-| Compose BOM | 2026.12.00 | context7: последний стабильный (`ui 1.13.1`, `material3 1.5.0`); compose 1.13.x требует `compileSdk 37.1+` — подтверждено `checkDebugAarMetadata` (для BOM < 2026.08 хватало 36) |
+| Compose BOM | 2026.12.00 | context7: последний стабильный (`ui 1.13.1`, `material3 1.5.0`); compose 1.13.x требует `compileSdk 37.1+` — подтверждено `checkDebugAarMetadata` (для BOM < 2026.08 хватало `compileSdk 36`) |
 | activity-compose | 1.13.0 | context7: последний стабильный `androidx.activity`; BOM его **не** управляет (в таблице BOM нет `androidx.activity`), поэтому версия задана явно в `libs.versions.toml` |
 | Ktor | 3.6.2 | context7: последний стабильный 3.x (CHANGELOG 25.11.2026) |
 | desugar | 2.0.4 | нужен при `minSdk < 35` |
