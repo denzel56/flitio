@@ -1,4 +1,4 @@
-package com.dconnect
+package com.dconnect.network
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

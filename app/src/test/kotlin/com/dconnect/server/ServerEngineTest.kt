@@ -31,9 +31,9 @@ class ServerEngineTest {
         appIdManager = AppIdManager(context)
         engine =
             ServerEngine(
-                appIdManager = appIdManager,
                 repository = FileRepository(context, appIdManager, FakeFileStorage()),
                 staticContent = StaticHandler(context),
+                addressSupplier = { listOf(appIdManager.hostName) },
             )
     }
 

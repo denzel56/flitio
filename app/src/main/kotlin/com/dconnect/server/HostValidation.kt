@@ -3,7 +3,6 @@ package com.dconnect.server
 import com.dconnect.BuildConfig
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
-import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationCallPipeline
 import io.ktor.server.application.call
@@ -197,17 +196,17 @@ internal fun Application.installRequestGuard(port: Int = BuildConfig.SERVER_PORT
     intercept(ApplicationCallPipeline.Plugins) {
         val host = call.request.headers[HttpHeaders.Host]
         if (!isAllowedHost(host)) {
-            call.respondApiError(HttpStatusCode.Forbidden, "forbidden_host")
+            call.respondApiError(ApiError.FORBIDDEN_HOST)
             finish()
             return@intercept
         }
         if (!isExpectedPort(host, port)) {
-            call.respondApiError(HttpStatusCode.Forbidden, "forbidden_host")
+            call.respondApiError(ApiError.FORBIDDEN_HOST)
             finish()
             return@intercept
         }
         if (!isAllowedOrigin(call.request.headers[HttpHeaders.Origin], host)) {
-            call.respondApiError(HttpStatusCode.Forbidden, "forbidden_origin")
+            call.respondApiError(ApiError.FORBIDDEN_ORIGIN)
             finish()
             return@intercept
         }
@@ -218,7 +217,7 @@ internal fun Application.installRequestGuard(port: Int = BuildConfig.SERVER_PORT
         if (crossSite) {
             // A browser explicitly marking a write (upload, DELETE) as cross-site
             // never reaches a handler, even though Origin already caught it above.
-            call.respondApiError(HttpStatusCode.Forbidden, "forbidden_origin")
+            call.respondApiError(ApiError.FORBIDDEN_ORIGIN)
             finish()
         }
     }

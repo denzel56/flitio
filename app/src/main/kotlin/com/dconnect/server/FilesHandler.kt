@@ -1,6 +1,6 @@
 package com.dconnect.server
 
-import com.dconnect.storage.FileRepository
+import com.dconnect.storage.FileStore
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -31,9 +31,11 @@ import org.json.JSONObject
  *  - `DELETE /files/{id}` — hide from the list (`204`); the file stays on disk
  *    (FR-3b.4/FR-3b.6 — the API never deletes user files).
  *
+ * Depends on the [FileStore] interface only (issue #28 §3); every answer and
+ * error goes through `respondApiError` (one code → status place, §4).
  * Every response carries `Cache-Control: no-store` (global [installNoStore]).
  */
-fun Routing.filesHandler(repository: FileRepository) {
+fun Routing.filesHandler(repository: FileStore) {
     get("/files") {
         val incoming = JSONArray()
         val outgoing = JSONArray()
@@ -43,11 +45,11 @@ fun Routing.filesHandler(repository: FileRepository) {
                     .put("id", metadata.id)
                     .put("name", metadata.name)
                     .put("size", metadata.size)
-                    .put("mime", metadata.mime.ifEmpty { FileRepository.DEFAULT_MIME })
+                    .put("mime", metadata.mime.ifEmpty { FileStore.DEFAULT_MIME })
                     .put("createdAt", metadata.createdAt)
                     .put("url", "/files/${metadata.id}")
                     .put("direction", metadata.direction)
-            if (metadata.direction == FileRepository.DIRECTION_OUTGOING) {
+            if (metadata.direction == FileStore.DIRECTION_OUTGOING) {
                 outgoing.put(item)
             } else {
                 incoming.put(item)
@@ -62,18 +64,18 @@ fun Routing.filesHandler(repository: FileRepository) {
     delete("/files/{id}") {
         val id = call.parameters["id"]
         if (id == null || !FILE_ID_PATTERN.matches(id)) {
-            call.respondApiError(HttpStatusCode.NotFound, "not_found")
+            call.respondApiError(ApiError.NOT_FOUND)
         } else if (repository.hideFile(id)) {
             // Hide only: the bytes stay on disk (FR-3b.4), no purge parameter exists.
             call.respond(HttpStatusCode.NoContent)
         } else {
-            call.respondApiError(HttpStatusCode.NotFound, "not_found")
+            call.respondApiError(ApiError.NOT_FOUND)
         }
     }
 }
 
-/** Spec #1: file ids are 6–32 lowercase hex chars (see [FileRepository.FILE_ID_PATTERN]). */
-private val FILE_ID_PATTERN = FileRepository.FILE_ID_PATTERN
+/** Spec #1: file ids are 6–32 lowercase hex chars (see [FileStore.FILE_ID_PATTERN]). */
+private val FILE_ID_PATTERN = FileStore.FILE_ID_PATTERN
 
 private const val DOWNLOAD_BUFFER_SIZE = 8 * 1024
 
@@ -82,17 +84,17 @@ private const val DOWNLOAD_BUFFER_SIZE = 8 * 1024
  * file, then either streams it (GET) or answers with headers only (HEAD).
  */
 private suspend fun RoutingContext.respondFileById(
-    repository: FileRepository,
+    repository: FileStore,
     headOnly: Boolean,
 ) {
     val id = call.parameters["id"]
     if (id == null || !FILE_ID_PATTERN.matches(id)) {
-        call.respondApiError(HttpStatusCode.NotFound, "not_found")
+        call.respondApiError(ApiError.NOT_FOUND)
         return
     }
     val opened = repository.openFile(id)
     if (opened == null) {
-        call.respondApiError(HttpStatusCode.NotFound, "not_found")
+        call.respondApiError(ApiError.NOT_FOUND)
         return
     }
 
@@ -107,7 +109,7 @@ private suspend fun RoutingContext.respondFileById(
         // Probe that the bytes still exist so HEAD and GET agree on 404/200.
         val probe = opened.openStream()
         if (probe == null) {
-            call.respondApiError(HttpStatusCode.NotFound, "not_found")
+            call.respondApiError(ApiError.NOT_FOUND)
             return
         }
         probe.close()
@@ -122,7 +124,7 @@ private suspend fun RoutingContext.respondFileById(
 
     val input = opened.openStream()
     if (input == null) {
-        call.respondApiError(HttpStatusCode.NotFound, "not_found")
+        call.respondApiError(ApiError.NOT_FOUND)
         return
     }
     try {
