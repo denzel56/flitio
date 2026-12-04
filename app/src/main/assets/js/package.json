@@ -1,4 +1,0 @@
-{
-  "type": "module",
-  "comment": "Marks the browser ES modules as ESM so `node --test \"scripts/frontend/*.test.mjs\"` can import them without a build step. Not executed at runtime."
-}

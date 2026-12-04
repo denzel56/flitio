@@ -11,7 +11,9 @@ android {
 
     defaultConfig {
         applicationId = "com.dconnect"
-        minSdk = 34
+        // Target device of the owner is Android 12 (API 31, spec #1 / issue #28 §1):
+        // with a higher minSdk the app would not install there at all.
+        minSdk = 31
         targetSdk = 36
         versionCode = 1
         versionName = "1.0"

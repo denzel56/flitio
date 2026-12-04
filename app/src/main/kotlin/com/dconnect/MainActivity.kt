@@ -2,6 +2,7 @@ package com.dconnect
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -38,7 +39,11 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) {
             ContextCompat.startForegroundService(this, ServerService.startIntent(this))
         }
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
+        // POST_NOTIFICATIONS exists only from API 33 (issue #28 §1): on Android 12
+        // the permission is unknown — checkSelfPermission would answer DENIED and
+        // launch() would fail, so the request is gated by the SDK version.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
         ) {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
