@@ -3,7 +3,7 @@
 > **Исторический документ** (issue #28 §5): статус задачи #2 на момент её выполнения.
 > Значения SDK здесь устарели и заменены указанием на актуальные; версии библиотек
 > ниже — тоже из истории. Фактическая конфигурация сейчас: **minSdk 31** (Android 12 —
-> устройство владельца), **compileSdk 37 (minor 2) / targetSdk 36**, версии — в `README.md`
+> устройство владельца), **compileSdk 37 (minor 2) / targetSdk 37**, версии — в `README.md`
 > и `gradle/libs.versions.toml` (проверены context7, issue #28 §6).
 
 ## Выполнено
@@ -30,7 +30,7 @@
 - ✅ namespace: `com.dconnect`
 - ✅ minSdk — **сейчас 31** (целевое устройство владельца оказалось на Android 12; issue #28 §1)
 - ✅ compileSdk — **сейчас 36** (см. `README.md`)
-- ✅ targetSdk — **сейчас 36** (см. `README.md`)
+- ✅ targetSdk — **сейчас 37** (см. `README.md`)
 - ✅ BuildConfig.SERVER_PORT = 17321
 - ✅ allowBackup = false
 
@@ -85,7 +85,7 @@ app/src/main/res/
 
 ## Примечания (исторические)
 
-1. Тогда `compileSdk` отставал от спеки из-за неполного SDK; **сейчас `compileSdk = targetSdk = 36`, `minSdk = 31`** — см. `README.md`.
+1. Тогда `compileSdk` отставал от спеки из-за неполного SDK; **сейчас `compileSdk = 37.2`, `targetSdk = 37`, `minSdk = 31`** — см. `README.md`.
 
 2. Тогда `activity-compose` взяли меньше актуального из-за старого `compileSdk`; **сейчас версия поддерживается через `libs.versions.toml`** (context7, issue #28 §6).
 
