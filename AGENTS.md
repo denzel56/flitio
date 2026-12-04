@@ -89,18 +89,27 @@
 ## Архитектура (зафиксировано в спеке #1)
 
 ```
-app/src/main/java/com/dconnect/
-├── server/     ServerEngine (Ktor CIO), ServerService (FGS), ServerLifecycle,
-│               StatusHandler, StaticHandler, HostValidation
-├── storage/    FileRepository (Downloads/dconnect/), AppIdManager
-├── mdns/       MdnsAdvertiser (NsdManager)
-├── network/    NetworkMonitor (ConnectivityManager)
-└── ui/         MainActivity, MainScreen, MainViewModel, components/, theme/
+app/src/main/kotlin/com/dconnect/
+├── server/     ServerEngine (Ktor CIO — только маршруты и плагины, работает
+│               через интерфейсы FileStore/StatusProvider/ServerControl),
+│               ServerService (FGS dataSync, только startForeground/stopSelf),
+│               ServerLifecycle (StateFlow<ServerStatus> + idle-timer),
+│               ApiResponses (ApiError: код → HTTP-статус в одном месте),
+│               UploadHandler, FilesHandler, StatusHandler, StaticHandler, HostValidation
+├── storage/    FileRepository (фасад, публичный API не менялся), FileStore и FileStorage
+│               (интерфейсы), FileSaver (save/stage), MetadataStore, FileNames,
+│               MimeTypes, FileMetadataJson, StreamCopy, AppIdManager, MediaStoreFileStorage
+├── network/    LanAddress (lanIpv4, pickLanAddress) — из App.kt (issue #28)
+├── mdns/       MdnsAdvertiser (NsdManager) — появится в #14 (спека #1)
+└── ui/         MainActivity (в нём же MainScreen), theme/Theme.kt;
+                MainViewModel и components/ появятся в #15/#16
 
 app/src/main/assets/               — фронтенд без сборки (ванильный JS):
 │ index.html (разметка), styles.css (палитра в CSS-переменных),
 │ js/*.js (нативные ES-модули, js/app.js — точка входа)
 scripts/smoke-test.sh               — e2e проверка
+scripts/frontend/*.test.mjs         — node-тесты фронтенда (ESM-модули assets/js
+│                                     объявляет корневой package.json, не APK)
 ```
 
 ### HTTP API — границы и семантика
@@ -111,7 +120,7 @@ scripts/smoke-test.sh               — e2e проверка
 - `DELETE /files/{id}` — **только скрытие из списка**, файл на диске остаётся. Параметра `purge` не существует.
 - `GET /status` — для polling вкладки.
 - `GET /`, `/assets/*` и корневые файлы страницы (`styles.css`, `js/*`) — статика из APK; в `index.html` относительные пути (решение владельца, PR #24).
-- Все ответы: `Cache-Control: no-store`; ошибки `{"error":"<код>","message":"<текст>"}`.
+- Все ответы: `Cache-Control: no-store`; ошибки — только `{"error":"<код>"}` плюс числовые данные (`limit_bytes`, `available_bytes`) — без человекочитаемого текста (спека #1; маппинг код → статус один — `server/ApiResponses.kt`).
 - **`Host`-валидация** (`*.local`, `localhost`, приватные IP) → иначе `403` (анти-DNS-rebinding).
 
 ### Дизайн — единый источник

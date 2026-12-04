@@ -1,5 +1,11 @@
 # Задача #2 — Scaffolding: Собирающийся проект
 
+> **Исторический документ** (issue #28 §5): статус задачи #2 на момент её выполнения.
+> Значения SDK здесь устарели и заменены указанием на актуальные; версии библиотек
+> ниже — тоже из истории. Фактическая конфигурация сейчас: **minSdk 31** (Android 12 —
+> устройство владельца), **compileSdk 36 / targetSdk 36**, версии — в `README.md`
+> и `gradle/libs.versions.toml` (проверены context7, issue #28 §6).
+
 ## Выполнено
 
 ### 1. Версии зависимостей (gradle/libs.versions.toml)
@@ -22,9 +28,9 @@
 ### 3. Конфигурация
 
 - ✅ namespace: `com.dconnect`
-- ✅ minSdk: 34 (Android 14 — целевое устройство владельца)
-- ✅ compileSdk: 34 (совместимо с установленным SDK)
-- ✅ targetSdk: 34 (совместимо с установленным SDK)
+- ✅ minSdk — **сейчас 31** (целевое устройство владельца оказалось на Android 12; issue #28 §1)
+- ✅ compileSdk — **сейчас 36** (см. `README.md`)
+- ✅ targetSdk — **сейчас 36** (см. `README.md`)
 - ✅ BuildConfig.SERVER_PORT = 17321
 - ✅ allowBackup = false
 
@@ -39,7 +45,7 @@
 - `FOREGROUND_SERVICE_DATA_SYNC`
 - `POST_NOTIFICATIONS`
 
-**Никаких storage-разрешений** (MediaStore работает без них на API 34+).
+**Никаких storage-разрешений** (MediaStore работает без них с API 29).
 
 ### 5. Зависимости
 
@@ -77,11 +83,11 @@ app/src/main/res/
 └── values-ru/themes.xml           ✅
 ```
 
-## Примечания
+## Примечания (исторические)
 
-1. **compileSdk = 34** вместо 36 из спеки — потому что SDK 36 не был полностью установлен на момент сборки. После установки SDK 36 можно просто поменять `compileSdk = 36` и `targetSdk = 36` в `app/build.gradle.kts`.
+1. Тогда `compileSdk` отставал от спеки из-за неполного SDK; **сейчас `compileSdk = targetSdk = 36`, `minSdk = 31`** — см. `README.md`.
 
-2. **activity-compose = 1.9.3** вместо 1.10.0 — потому что 1.10.0 требует compileSdk ≥ 35. Для работы на SDK 34 используется более старая версия.
+2. Тогда `activity-compose` взяли меньше актуального из-за старого `compileSdk`; **сейчас версия поддерживается через `libs.versions.toml`** (context7, issue #28 §6).
 
 ## Критерии готовности (из задачи #2)
 
@@ -96,5 +102,5 @@ app/src/main/res/
 
 ## Следующие шаги
 
-1. После установки SDK 36 → повысить compileSdk/targetSdk до 36 (см. issue #20)
+1. ~~После установки SDK 36 → повысить compileSdk/targetSdk до 36~~ — выполнено (см. `README.md`)
 2. Перейти к задаче #3 (ServerEngine + AppIdManager)

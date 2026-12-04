@@ -1,43 +1,55 @@
-# dconnect — Android Project Scaffolding
+# dconnect
 
-## Структура проекта
+Android-приложение для передачи файлов между телефоном и любым компьютером в одной
+локальной сети: телефон поднимает локальный HTTP-сервер, на компьютере открывается
+**обычный браузер** — на ПК ничего не устанавливается. Продуктовая спека — issue
+[#1](https://github.com/denzel56/dconnect/issues/1), саммари — `about-app.md`.
 
-Создан базовый каркас проекта для задачи #2 (Scaffolding).
+## Сборка и проверка
 
-## Установка зависимостей
+```bash
+./gradlew :app:assembleDebug        # сборка
+./gradlew :app:lintVitalRelease     # lint, 0 errors (обязательно для PR)
+./gradlew :app:testDebugUnitTest    # unit-тесты
+bash scripts/smoke-test.sh          # e2e через adb forward + curl
+node --test "scripts/frontend/*.test.mjs"   # тесты фронтенда (Node 18+)
+```
 
-Для завершения настройки необходимо:
+Страница фронтенда открывается только через сервер: `adb forward tcp:17321 tcp:17321`
+→ `http://127.0.0.1:17321/` (файл `index.html` с диска не открывать — ES-модули и
+`fetch` из `file://` не работают).
 
-1. Установить Android SDK Platform 36 (или выше) через SDK Manager
-2. Выполнить `./gradlew :app:assembleDebug` для сборки
+## Структура
 
-## Версии зависимостей
+```
+app/src/main/kotlin/com/dconnect/   server/ storage/ network/ ui/
+app/src/main/assets/                index.html, styles.css, js/*.js (без сборки)
+scripts/                            smoke-test.sh, frontend/*.test.mjs
+docs/                               история задач (docs/history/)
+```
 
-- Gradle: 9.8.0
-- Kotlin: 2.4.10
-- AGP: 9.4.1
-- Compose BOM: 2024.12.01
-- Ktor: 3.0.3
-- minSdk: 34
-- targetSdk: 36
-- compileSdk: 36
+Детальная структура и правила — в `AGENTS.md`.
 
-## Готовые файлы
+## Версии
 
-- `gradle/libs.versions.toml` — версии зависимостей
-- `build.gradle.kts` — корневой файл сборки
-- `settings.gradle.kts` — настройки репозиториев
-- `gradle/wrapper/gradle-wrapper.properties` — Gradle wrapper
-- `app/build.gradle.kts` — конфигурация приложения
-- `app/src/main/AndroidManifest.xml` — манифест
-- `app/src/main/kotlin/com/dconnect/MainActivity.kt` — основной класс
-- `app/src/main/kotlin/com/dconnect/App.kt` — Application
-- `app/src/main/kotlin/com/dconnect/ui/theme/Theme.kt` — тема
-- `app/src/main/res/values/strings.xml` — строки (EN)
-- `app/src/main/res/values-ru/strings.xml` — строки (RU)
-- `app/src/main/res/values/themes.xml` — темы
-- `app/proguard-rules.pro` — ProGuard правила
+Источник каждой версии — context7 (документация) + резолв (`./gradlew :app:dependencies`),
+issue #28 §6.
 
-## Далее
+| Компонент | Версия | Источник / примечание |
+|---|---|---|
+| Gradle | 9.8.0 | тулчейн владельца |
+| Kotlin (проекта) | 2.4.10 | `libs.versions.toml` |
+| AGP | 9.4.1 | совместим с Gradle 9.8.0 |
+| **minSdk** | **31** (Android 12) | устройство владельца, спека #1 / issue #28 §1 |
+| **targetSdk** | **36** | спека #1 |
+| **compileSdk** | **36** | спека #1 |
+| Compose BOM | 2026.06.01 | context7: новейший стабильный, совместимый с `compileSdk 36` (BOM 2026.08+ требует `compileSdk 37` — проверено `checkDebugAarMetadata`) → `ui 1.11.4`, `material3 1.4.0` |
+| activity-compose | 1.13.0 | context7: последний стабильный `androidx.activity`; BOM его **не** управляет (в таблице BOM нет `androidx.activity`), поэтому версия задана явно в `libs.versions.toml` |
+| Ktor | 3.6.2 | context7: последний стабильный 3.x (CHANGELOG 25.11.2026) |
+| desugar | 2.0.4 | нужен при `minSdk < 35` |
+| junit / robolectric / androidx.test | 4.13.2 / 4.18.1 / 1.5.0 | тестовый стек |
 
-После установки SDK можно приступать к задаче #3 (ServerEngine + AppIdManager).
+## Статус
+
+MVP-критерий: открыть приложение → открыть сохранённую вкладку → перетащить файл.
+Задачи ведутся по issue; рефакторинг после первых семи задач — issue #28.
