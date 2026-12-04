@@ -1,6 +1,6 @@
 /* Unit tests for the pure formatting helpers (review of PR #24).
- * Run: node --test "scripts/frontend/*.test.mjs"  (no build step; assets/js/package.json
- * marks the browser modules as ESM so Node can import them as-is). */
+ * Run: node --test "scripts/frontend/*.test.mjs"  (no build step; the root
+ * package.json marks the browser modules as ESM so Node can import them as-is). */
 
 import assert from 'node:assert/strict';
 import test from 'node:test';

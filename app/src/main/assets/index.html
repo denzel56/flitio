@@ -15,8 +15,8 @@
 <header class="top">
   <div class="brand">
     <h1>dconnect</h1>
-    <span class="pill" id="status-pill">
-      <span class="dot"></span>
+    <span class="pill" id="status-pill" role="status" aria-live="polite">
+      <span class="dot" aria-hidden="true"></span>
       <span id="status-text"></span>
     </span>
   </div>
@@ -28,9 +28,10 @@
 </header>
 
 <main>
-  <section class="card" id="drop-zone">
-    <p class="dz-title" data-i18n="drop_here"></p>
+  <section class="card" id="drop-zone" role="region" aria-labelledby="dz-title">
+    <p class="dz-title" id="dz-title" data-i18n="drop_here"></p>
     <button type="button" class="btn" id="pick-button" data-i18n="pick_files"></button>
+    <!-- Hidden on purpose: the button above is the keyboard-accessible path to it. -->
     <input type="file" multiple id="file-input" hidden>
   </section>
 
@@ -42,7 +43,8 @@
   <section class="card" id="waiting-section" hidden>
     <h2 data-i18n="waiting_title"></h2>
     <p class="muted" data-i18n="waiting_hint"></p>
-    <p id="waiting-error" hidden></p>
+    <!-- role=alert: upload failures must be announced without moving focus (a11y, issue #28 §7). -->
+    <p id="waiting-error" role="alert" hidden></p>
   </section>
 
   <section class="card" id="files-section" hidden>
@@ -64,7 +66,7 @@
   <p class="warning" data-i18n="network_warning"></p>
 </main>
 
-<div id="drop-overlay" hidden>
+<div id="drop-overlay" aria-hidden="true" hidden>
   <div class="drop-box" data-i18n="drop_release"></div>
 </div>
 

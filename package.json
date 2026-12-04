@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "type": "module",
+  "comment": "Marks every .js under the repo as ESM so `node --test \"scripts/frontend/*.test.mjs\"` can import app/src/main/assets/js/*.js as-is. Lives at the root on purpose (issue #28 §7): files inside assets/ are packaged into the APK verbatim, and this manifest is test-only, not runtime content."
+}

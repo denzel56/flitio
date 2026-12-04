@@ -1,0 +1,53 @@
+---
+# PR gate for issue #28 §7: assembleDebug + lintVitalRelease +
+# testDebugUnitTest, plus the frontend unit tests (they need no SDK,
+# so they run as a fast first job).
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Least privilege (zizmor: excessive-permissions): CI never pushes.
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    name: Frontend tests (node)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: node --test scripts/frontend
+        run: node --test "scripts/frontend/*.test.mjs"
+
+  android:
+    name: Build + lint + unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: gradle
+
+      - name: Install compileSdk platform
+        run: sdkmanager "platforms;android-36"
+
+      - name: assembleDebug + lintVitalRelease + testDebugUnitTest
+        run: >-
+          ./gradlew
+          :app:assembleDebug
+          :app:lintVitalRelease
+          :app:testDebugUnitTest
+          --stacktrace
