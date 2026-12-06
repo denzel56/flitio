@@ -1,5 +1,6 @@
 package com.dconnect
 
+import android.os.Bundle
 import androidx.test.core.app.ApplicationProvider
 import com.dconnect.server.ServerService
 import org.junit.Assert.assertEquals
@@ -17,7 +18,9 @@ import org.robolectric.Shadows.shadowOf
  * Robolectric only records the `startForegroundService` intent — the service
  * never runs, so no port is bound and `App.serverLifecycle` stays `Idle`
  * (exactly the state an idle-stop leaves behind: restartable, not explicitly
- * stopped).
+ * stopped). Because `Running` is unreachable here, the "no duplicate start
+ * while the server runs" gate lives in `ServerLifecycleTest`
+ * (`starting is not requested while the server is running`).
  */
 @RunWith(RobolectricTestRunner::class)
 class MainActivityTest {
@@ -67,7 +70,7 @@ class MainActivityTest {
         val recreated =
             Robolectric
                 .buildActivity(MainActivity::class.java)
-                .create(android.os.Bundle())
+                .create(Bundle())
                 .start()
 
         val intent = shadowOf(app).nextStartedService

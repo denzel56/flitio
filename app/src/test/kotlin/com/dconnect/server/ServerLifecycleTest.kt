@@ -246,6 +246,21 @@ class ServerLifecycleTest {
     }
 
     @Test
+    fun `start reaches Running within the reopen budget`() {
+        val control = FakeControl()
+        val lifecycle = ServerLifecycle(createControl = { control })
+
+        // Issue #13 "reopen after idle-stop starts the server ≤ 2 s": the unit
+        // level can only prove the path is never blocked (a fake control binds
+        // instantly); the real bind measurement needs a device — #17.
+        lifecycle.start()
+        await(lifecycle, timeoutMillis = 2_000) { it is ServerStatus.Running }
+
+        lifecycle.stop()
+        await(lifecycle) { it is ServerStatus.Idle }
+    }
+
+    @Test
     fun `status listeners receive transitions on the main thread`() {
         val control = FakeControl()
         val lifecycle = ServerLifecycle(createControl = { control })
