@@ -2,10 +2,9 @@ package com.dconnect.server
 
 import android.os.Environment
 import android.os.StatFs
-import android.system.ErrnoException
-import android.system.OsConstants
 import android.util.Log
-import com.dconnect.storage.FileRepository
+import com.dconnect.storage.FileStore
+import com.dconnect.storage.FileStoreException
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -36,13 +35,13 @@ import java.io.InputStream
  *
  * Contract:
  *  - `multipart/form-data`, a single file per request under the `file` field;
- *  - the file is streamed to [FileRepository] (never buffered whole in memory);
+ *  - the file is streamed to the injected [FileStore] (never buffered whole in memory);
  *  - limits: file > 2 GiB → 413 `file_too_large`, no `file` field → 400 `bad_request`,
  *    free space below "declared size + 10%" → 507 `no_space`;
  *  - every response carries `Cache-Control: no-store`;
  *  - errors are machine-readable only: `{"error":"<snake_case>"}` plus numeric/string
  *    data (`limit_bytes`, `name`, `available_bytes`) — never a message, never free
- *    text (spec #1).
+ *    text (spec #1). The code → status mapping lives in [toUploadError] (§28 §4).
  *
  * Free-space rule (owner review, PR #22): the pre-upload check requires
  * `available ≥ Content-Length + 10%` instead of the original 2× — a copy of the
@@ -56,12 +55,12 @@ import java.io.InputStream
  * @param availableBytes free bytes of the primary external storage; injected so tests
  *   can exercise the 507 paths without a real disk.
  * @param maxFileSize per-file limit; injected so tests can exercise the 413 paths
- *   without producing a 2 GiB body. Production value: [FileRepository.MAX_FILE_SIZE].
+ *   without producing a 2 GiB body. Production value: [FileStore.MAX_FILE_SIZE].
  */
 fun Routing.uploadHandler(
-    repository: FileRepository,
+    repository: FileStore,
     availableBytes: () -> Long = { primaryStorageAvailableBytes() },
-    maxFileSize: Long = FileRepository.MAX_FILE_SIZE,
+    maxFileSize: Long = FileStore.MAX_FILE_SIZE,
 ) {
     post("/upload") {
         val bodyLength = call.request.headers[HttpHeaders.ContentLength]?.toLongOrNull()
@@ -74,9 +73,9 @@ fun Routing.uploadHandler(
         // streaming check inside FileRepository, which is authoritative for
         // chunked or lying clients as well.
         if (bodyLength != null && bodyLength > maxFileSize + MULTIPART_OVERHEAD_SLACK) {
-            return@post call.respondUploadError(
-                HttpStatusCode.PayloadTooLarge,
-                uploadError("file_too_large").put("limit_bytes", maxFileSize),
+            return@post call.respondApiError(
+                ApiError.FILE_TOO_LARGE,
+                JSONObject().put("limit_bytes", maxFileSize),
             )
         }
 
@@ -88,9 +87,9 @@ fun Routing.uploadHandler(
             val free = availableBytes()
             val required = bodyLength + bodyLength / FREE_SPACE_MARGIN_PERCENT
             if (free < required) {
-                return@post call.respondUploadError(
-                    HttpStatusCode.InsufficientStorage,
-                    uploadError("no_space").put("available_bytes", free),
+                return@post call.respondApiError(
+                    ApiError.NO_SPACE,
+                    JSONObject().put("available_bytes", free),
                 )
             }
         }
@@ -118,9 +117,9 @@ fun Routing.uploadHandler(
             }
 
             val item =
-                fileItem ?: return@post call.respondUploadError(
-                    HttpStatusCode.BadRequest,
-                    uploadError("bad_request").put("name", FILE_FIELD),
+                fileItem ?: return@post call.respondApiError(
+                    ApiError.BAD_REQUEST,
+                    JSONObject().put("name", FILE_FIELD),
                 )
 
             // Blocking java.io bridge (ByteReadChannel.toInputStream) on the IO
@@ -148,28 +147,28 @@ fun Routing.uploadHandler(
             drainTrailingParts(multipart)
         } catch (e: CancellationException) {
             throw e
-        } catch (e: FileRepository.FileSaveException) {
+        } catch (e: FileStoreException) {
             // The write stopped mid-body (413/507): let the rest of the request
             // flow through the parser without touching the disk — otherwise the
             // parser is left suspended on the unread body, the channel gets
             // cancelled and the client may never see the error response.
             multipart?.let { drainTrailingParts(it) }
-            val (status, json) = e.toUploadError(maxFileSize, availableBytes)
-            return@post call.respondUploadError(status, json)
+            val (error, data) = e.toUploadError(maxFileSize, availableBytes)
+            return@post call.respondApiError(error, data)
         } catch (e: Exception) {
             // Malformed multipart, oversized form field or an unreadable body are
             // client-side problems → bad_request; anything else stays opaque.
             if (e is IOException || e is BadRequestException || e is ContentTransformationException) {
-                return@post call.respondUploadError(HttpStatusCode.BadRequest, uploadError("bad_request"))
+                return@post call.respondApiError(ApiError.BAD_REQUEST)
             }
-            return@post call.respondUploadError(HttpStatusCode.InternalServerError, uploadError("internal_error"))
+            return@post call.respondApiError(ApiError.INTERNAL_ERROR)
         } finally {
             fileItem?.dispose()
         }
 
         val metadata =
             repository.getFileMetadata(savedId)
-                ?: return@post call.respondUploadError(HttpStatusCode.InternalServerError, uploadError("internal_error"))
+                ?: return@post call.respondApiError(ApiError.INTERNAL_ERROR)
 
         // Success: id, sanitized name, actual byte count, download URL.
         // The URL answers with bytes only after #11 ships GET /files/{id}.
@@ -187,7 +186,7 @@ fun Routing.uploadHandler(
 /** Hard limit of the request body framing above the file itself (boundary + headers). */
 private const val MULTIPART_OVERHEAD_SLACK = 64L * 1024
 
-/** Headroom above [FileRepository.MAX_FILE_SIZE] for Ktor's own per-part guard. */
+/** Headroom above [FileStore.MAX_FILE_SIZE] for Ktor's own per-part guard. */
 private const val MULTIPART_LIMIT_HEADROOM = 64L * 1024 * 1024
 
 /** Free space must exceed the declared size by this percent (owner review: was 2×). */
@@ -335,10 +334,12 @@ private class FreeSpaceGuard(
     }
 }
 
-/** Thrown by [FreeSpaceGuard]; mapped to 507 `no_space` through WriteFailed. */
-private class UploadNoSpaceException : IOException("free space below the required margin")
+/** Thrown by [FreeSpaceGuard]; mapped to 507 `no_space` through WRITE_FAILED. */
 
-/** `Cache-Control: no-store` + JSON body — for both success and error answers. */
+/**
+ * `Cache-Control: no-store` + JSON body — for the success answer of `POST /upload`.
+ * Errors go through [respondApiError] instead.
+ */
 private suspend fun ApplicationCall.respondUpload(
     status: HttpStatusCode,
     json: JSONObject,
@@ -347,72 +348,12 @@ private suspend fun ApplicationCall.respondUpload(
     respondText(json.toString(), ContentType.Application.Json, status)
 }
 
-private suspend fun ApplicationCall.respondUploadError(
-    status: HttpStatusCode,
-    json: JSONObject,
-) = respondUpload(status, json)
-
-private fun uploadError(code: String): JSONObject = JSONObject().put("error", code)
-
 /**
- * Map repository failures to the spec #1 error table. Messages never leave the
- * server — only the machine code and numeric data do.
+ * Thrown by [FreeSpaceGuard] to signal "free space below the required margin".
+ * Carries no text (issue #28 §4): [hasNoSpaceCause] in `ApiResponses.kt`
+ * detects it by type.
  */
-private fun FileRepository.FileSaveException.toUploadError(
-    maxFileSize: Long,
-    availableBytes: () -> Long,
-): Pair<HttpStatusCode, JSONObject> =
-    when (this) {
-        is FileRepository.FileSaveException.FileTooLarge -> {
-            HttpStatusCode.PayloadTooLarge to uploadError("file_too_large").put("limit_bytes", maxFileSize)
-        }
-
-        is FileRepository.FileSaveException.FileInsertFailed -> {
-            HttpStatusCode.InternalServerError to uploadError("storage_unavailable")
-        }
-
-        is FileRepository.FileSaveException.WriteFailed -> {
-            if (hasNoSpaceCause()) {
-                Log.w(TAG, "upload: write failed: no space left", this)
-                HttpStatusCode.InsufficientStorage to uploadError("no_space").put("available_bytes", availableBytes())
-            } else {
-                HttpStatusCode.InternalServerError to uploadError("storage_unavailable")
-            }
-        }
-
-        is FileRepository.FileSaveException.InvalidFileName -> {
-            // 999 name collisions — the request cannot be accepted as-is; the spec
-            // has no 409, and a 500 would tell the client the server is broken.
-            HttpStatusCode.BadRequest to uploadError("bad_request")
-        }
-    }
-
-/**
- * Detect "no space left" without relying on a single source: the guard's own
- * exception, the errno on `ErrnoException`, and the libcore message as a last
- * resort (English, but errno is not propagated through MediaStore streams).
- */
-private fun Throwable.hasNoSpaceCause(): Boolean {
-    var current: Throwable? = this
-    while (current != null) {
-        when {
-            current is UploadNoSpaceException -> {
-                return true
-            }
-
-            current is ErrnoException && current.errno == OsConstants.ENOSPC -> {
-                return true
-            }
-
-            else -> {
-                val message = current.message.orEmpty()
-                if (message.contains("No space left") || message.contains("ENOSPC")) return true
-            }
-        }
-        current = current.cause
-    }
-    return false
-}
+internal class UploadNoSpaceException : IOException(null as String?)
 
 /**
  * Free bytes of the volume that holds `Downloads/dconnect/` (MediaStore.Downloads

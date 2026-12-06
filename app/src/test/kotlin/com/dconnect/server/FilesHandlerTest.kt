@@ -102,10 +102,13 @@ class FilesHandlerTest {
                     filesHandler(repository)
                     statusHandler(
                         repository = repository,
-                        port = 17321,
-                        addresses = { listOf("dconnect-test.local") },
-                        startedAt = { 1_000L },
-                        lastActivityAt = { 2_000L },
+                        status =
+                            object : StatusProvider {
+                                override val port = 17321
+                                override val addresses = listOf("dconnect-test.local")
+                                override val serverStartedAtMillis = 1_000L
+                                override val lastActivityAtMillis = 2_000L
+                            },
                     )
                 }
             }

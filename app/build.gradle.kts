@@ -5,14 +5,25 @@ plugins {
 
 android {
     namespace = "com.dconnect"
-    compileSdk = 36
+    // compileSdk 37 (minor 2) — SDK установлен владельцем (PR #29): compose 1.13.x
+    // требует compileSdk 37.1+ (checkDebugAarMetadata), базового 37.0 мало.
+    // compileSdk ≥ targetSdk осознанно (owner, PR #29): API 37 доступен для
+    // компиляции, поведение целевое — targetSdk 37, minSdk 31 (Android 12).
+    compileSdk {
+        version =
+            release(37) {
+                minorApiLevel = 2
+            }
+    }
 
     sourceSets["main"].kotlin.srcDir("src/main/kotlin")
 
     defaultConfig {
         applicationId = "com.dconnect"
-        minSdk = 34
-        targetSdk = 36
+        // Target device of the owner is Android 12 (API 31, spec #1 / issue #28 §1):
+        // with a higher minSdk the app would not install there at all.
+        minSdk = 31
+        targetSdk = 37
         versionCode = 1
         versionName = "1.0"
         buildConfigField("int", "SERVER_PORT", "17321")
@@ -61,7 +72,7 @@ dependencies {
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.robolectric)
     // test-only: in-process Ktor engine for POST /upload contract tests
-    // (same 3.0.3 train as the server artifacts — no new version introduced)
+    // (same release train as the server artifacts — no new version introduced)
     testImplementation(libs.ktor.server.test.host)
 
     coreLibraryDesugaring(libs.desugar.jdk.libs)

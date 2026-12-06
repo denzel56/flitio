@@ -89,7 +89,7 @@ private suspend fun respondIndex(
 ) {
     val bytes = assets.indexHtml()
     if (bytes == null) {
-        call.respondApiError(HttpStatusCode.NotFound, "not_found")
+        call.respondApiError(ApiError.NOT_FOUND)
     } else {
         call.respondBytes(bytes, ContentType.Text.Html.withCharset(Charsets.UTF_8), HttpStatusCode.OK)
     }
@@ -103,7 +103,7 @@ private suspend fun respondAsset(
 ) {
     val bytes = assets.asset(segments.joinToString("/"))
     if (bytes == null) {
-        call.respondApiError(HttpStatusCode.NotFound, "not_found")
+        call.respondApiError(ApiError.NOT_FOUND)
     } else {
         call.respondBytes(bytes, contentTypeForAsset(segments.lastOrNull().orEmpty()), HttpStatusCode.OK)
     }

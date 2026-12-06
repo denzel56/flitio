@@ -1,0 +1,59 @@
+---
+# PR gate for issue #28 §7: assembleDebug + lintVitalRelease +
+# testDebugUnitTest, plus the frontend unit tests (they need no SDK,
+# so they run as a fast first job).
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Least privilege (zizmor: excessive-permissions): CI never pushes.
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    name: Frontend tests (node)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: node --test scripts/frontend
+        # Unquoted on purpose: bash expands the glob — Node 20 (test runtime)
+        # does not expand patterns itself (PR #29 review, CI failures).
+        run: node --test scripts/frontend/*.test.mjs
+
+  android:
+    name: Build + lint + unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: gradle
+
+      - name: Install compileSdk platform
+        # `yes |` accepts licenses without hanging (PR #29 review, 8); the
+        # trailing test survives pipefail/SIGPIPE on the `yes` side.
+        run: |
+          yes | sdkmanager "platforms;android-37.2" || true
+          test -d "$ANDROID_HOME/platforms/android-37.2"
+
+      - name: assembleDebug + lintVitalRelease + testDebugUnitTest
+        run: >-
+          ./gradlew
+          :app:assembleDebug
+          :app:lintVitalRelease
+          :app:testDebugUnitTest
+          --stacktrace

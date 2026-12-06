@@ -1,0 +1,6 @@
+# Скрипты должны запускаться на Linux-раннере (и в bash на Windows).
+# gradlew в git лежал как 100644 — на Ubuntu раннер давал exit 126
+# (PR #29 review); атрибуты ниже фиксируют окончания строк навсегда.
+gradlew     text eol=lf
+gradlew.bat text eol=crlf
+*.sh        text eol=lf

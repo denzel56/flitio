@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -101,5 +102,28 @@ class ServerServiceTest {
         service.onDestroy()
 
         assertEquals(1, service.stopCalls)
+    }
+
+    @Test
+    fun `idle stop after Running drops the foreground and stops self`() {
+        val service = service()
+
+        service.onServerStatus(ServerStatus.Running(port = 17321, addresses = listOf("dconnect-test.local")))
+        service.onServerStatus(ServerStatus.Idle)
+
+        val shadow = shadowOf(service)
+        assertTrue("stopSelf() must be called on the idle stop", shadow.isStoppedBySelf)
+        assertTrue("foreground must be dropped with the stopped server", shadow.isForegroundStopped)
+    }
+
+    @Test
+    fun `Idle the service never saw Running for does not stop it`() {
+        val service = service()
+
+        // Idle is also the initial state: a service that never observed a running
+        // server (e.g. a start that failed) must not react to it.
+        service.onServerStatus(ServerStatus.Idle)
+
+        assertFalse("stopSelf() must not be called", shadowOf(service).isStoppedBySelf)
     }
 }

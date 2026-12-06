@@ -11,7 +11,6 @@ import android.content.pm.ServiceInfo
 import android.graphics.drawable.Icon
 import android.os.IBinder
 import com.dconnect.App
-import com.dconnect.MainActivity
 import com.dconnect.R
 
 /**
@@ -22,31 +21,42 @@ import com.dconnect.R
  * The service posts a persistent notification ("dconnect is running" + address
  * + a "Stop" action) and holds the FGS type `dataSync`.
  *
+ * Since issue #28 §2 the service is *only* FGS bookkeeping: start/stop of the
+ * server itself belongs to [ServerLifecycle], which [startHttpServer]/
+ * [stopHttpServer] delegate to.
+ *
  * Lifecycle:
  * - `MainActivity` starts it via `startForegroundService()` (FR-1.1);
  * - [onStartCommand] promotes to foreground immediately (the 5 s budget starts
  *   at `startForegroundService()`, so `startForeground()` comes first), then
  *   hands the server start to [startHttpServer] — a seam that only enqueues on
- *   `App`'s lifecycle thread, so nothing blocks the main thread;
+ *   `ServerLifecycle`'s thread, so nothing blocks the main thread;
  * - `ACTION_STOP` (notification button) leaves the foreground state and calls
  *   `stopSelf(startId)` — a newer start request wins over an older Stop;
- * - [onDestroy] stops the server on **every in-process destroy path** (explicit
- *   Stop, system stop, task removal). It is *not* called when the process is
- *   killed: the kernel frees the port then, and `START_STICKY` restarts the
- *   service, which restarts the server. **#13**: do not treat [onDestroy] as
- *   the only signal that the server stopped — after process death there is no
- *   [onDestroy] to observe;
- * - `START_STICKY`: the system restarts the service after the process is killed,
- *   so an open tab reconnects to a live server;
+ * - [onDestroy] unregisters the status listener and stops the server on **every
+ *   in-process destroy path** (explicit Stop, system stop, task removal). It is
+ *   *not* called when the process is killed: the kernel frees the port then,
+ *   and `START_STICKY` restarts the service, which restarts the server;
+ * - the idle-timer (§28): `ServerLifecycle` stops the server after 10 minutes
+ *   without requests and delivers `Idle` to [onServerStatus] on the main
+ *   thread, which drops the FGS — the notification never claims "running"
+ *   over a stopped server;
+ * - `START_STICKY`: the system restarts the service after the process is
+ *   killed, so an open tab reconnects to a live server;
  * - `POST_NOTIFICATIONS` (API 33+) is requested by `MainActivity` but never
  *   blocks startup: on refusal the server runs, only the notification is hidden.
- *
- * Idle-timer and the `ServerLifecycle` state machine are #13.
  */
 open class ServerService : Service() {
+    /** Set once the lifecycle reports `Running`; gates the idle-stop reaction. */
+    private var sawRunning = false
+
+    private val statusListener: (ServerStatus) -> Unit = { status -> onServerStatus(status) }
+
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel(this)
+        // Main-thread delivery: onServerStatus may call stopForeground/stopSelf.
+        serverLifecycle.addStatusListener(statusListener)
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -79,7 +89,10 @@ open class ServerService : Service() {
     }
 
     override fun onDestroy() {
-        // Enqueued, not a detached thread: App's lifecycle queue keeps this stop
+        // Unregister before stopping: the lifecycle reports Stopping/Idle while we
+        // tear down, and reacting to our own stop would call stopSelf() again.
+        serverLifecycle.removeStatusListener(statusListener)
+        // Enqueued, not a detached thread: the lifecycle queue keeps this stop
         // behind any pending start. Ktor's shutdown can block up to its timeout,
         // which would be an ANR on the main thread. See the class KDoc for what
         // happens when the process dies instead of onDestroy running.
@@ -88,16 +101,45 @@ open class ServerService : Service() {
     }
 
     /**
+     * Reaction to `ServerLifecycle` transitions, delivered on the main thread.
+     *
+     * Only one transition is the service's business: the server reaching
+     * `Idle` *after* it had been `Running` — an idle-timeout stop (issue #28 §2,
+     * spec #1) — must drop the FGS so the notification disappears with the
+     * server. The re-read of the current value guards the posted runnable
+     * against a re-start that was enqueued in the meantime: a newer
+     * `startForegroundService()` must win, exactly like the `stopSelf(startId)`
+     * contract above. Marked `internal` for [ServerServiceTest].
+     */
+    internal fun onServerStatus(status: ServerStatus) {
+        when {
+            status is ServerStatus.Running -> {
+                sawRunning = true
+            }
+
+            status is ServerStatus.Idle && sawRunning && serverLifecycle.status.value is ServerStatus.Idle -> {
+                sawRunning = false
+                stopForeground(Service.STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
+        }
+    }
+
+    /** The lifecycle shared by the whole process (`App` holds the instance). */
+    private val serverLifecycle: ServerLifecycle
+        get() = (application as App).serverLifecycle
+
+    /**
      * Server lifecycle seams (issue #12 review): unit tests override these to
      * observe start/stop without binding a real port. Production delegates to
-     * `App`, which enqueues on its single lifecycle thread.
+     * `App.serverLifecycle`, which enqueues on its single lifecycle thread.
      */
     protected open fun startHttpServer() {
-        (application as App).startServer()
+        serverLifecycle.start()
     }
 
     protected open fun stopHttpServer() {
-        (application as App).stopServer()
+        serverLifecycle.stop()
     }
 
     companion object {
@@ -113,8 +155,8 @@ private const val NOTIFICATION_ID = 1
 
 /**
  * Notification channel for the FGS notification (issue #12). Idempotent —
- * safe to call on every service creation. `IMPORTANCE_LOW`: the notification
- * is persistent and must not make a sound or heads-up on every start.
+ * safe to call on every service creation. `IMPORTANCE_LOW`: the notification is
+ * persistent and must not make a sound or heads-up on every start.
  */
 internal fun createNotificationChannel(context: Context) {
     val channel =
@@ -136,7 +178,9 @@ internal fun createNotificationChannel(context: Context) {
  * away — the only way out is the Stop button or stopping the app.
  *
  * The address is passed in (`App.serverAddress`) so this builder does no I/O
- * on the main thread (review #4).
+ * on the main thread (review #4). The tap action is the *launcher activity*
+ * resolved by the package manager — the service never names an Activity class
+ * itself (issue #28 §3: no `ServerService → MainActivity` import).
  */
 internal fun buildServerNotification(
     context: Context,
@@ -150,14 +194,20 @@ internal fun buildServerNotification(
             Intent(context, ServerService::class.java).setAction(ServerService.ACTION_STOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+    // Null when the package has no launcher activity (never in production; also
+    // keeps the builder usable in tests).
     val contentIntent =
-        PendingIntent.getActivity(
-            context,
-            // requestCode =
-            1,
-            Intent(context, MainActivity::class.java),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
+        context.packageManager
+            .getLaunchIntentForPackage(context.packageName)
+            ?.let { launchIntent ->
+                PendingIntent.getActivity(
+                    context,
+                    // requestCode =
+                    1,
+                    launchIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+            }
     val icon = Icon.createWithResource(context, R.drawable.ic_stat_notification)
     return Notification
         .Builder(context, CHANNEL_ID)
