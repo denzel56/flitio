@@ -159,6 +159,108 @@ class ServerLifecycleTest {
     }
 
     @Test
+    fun `idle timeout leaves the server restartable on reopen`() {
+        val control = FakeControl()
+        val lifecycle =
+            ServerLifecycle(
+                createControl = { control },
+                idleTimeoutMillis = 100,
+                idleCheckIntervalMillis = 25,
+            )
+
+        lifecycle.start()
+        await(lifecycle) { it is ServerStatus.Running }
+        await(lifecycle) { it is ServerStatus.Idle }
+
+        // Issue #13: an idle-stop is not a user decision — reopening the app
+        // must start the server again.
+        assertTrue("an idle-stop must stay restartable", lifecycle.shouldStartOnOpen())
+    }
+
+    @Test
+    fun `explicit stop of a running server blocks the reopen start`() {
+        val control = FakeControl()
+        val lifecycle = ServerLifecycle(createControl = { control })
+
+        lifecycle.start()
+        await(lifecycle) { it is ServerStatus.Running }
+        assertFalse("running server needs no new start", lifecycle.shouldStartOnOpen())
+
+        lifecycle.stop()
+        await(lifecycle) { it is ServerStatus.Idle }
+
+        // Issue #13: the notification Stop button holds the server down while
+        // the user keeps the same activity instance open.
+        assertTrue("explicit stop must be remembered", lifecycle.explicitlyStopped)
+        assertFalse("reopen must not restart after an explicit stop", lifecycle.shouldStartOnOpen())
+    }
+
+    @Test
+    fun `fresh open clears an explicit stop and allows the start again`() {
+        val control = FakeControl()
+        val lifecycle = ServerLifecycle(createControl = { control })
+
+        lifecycle.start()
+        await(lifecycle) { it is ServerStatus.Running }
+        lifecycle.stop()
+        await(lifecycle) { it is ServerStatus.Idle }
+        assertTrue(lifecycle.explicitlyStopped)
+
+        lifecycle.onFreshOpen()
+
+        assertFalse("fresh open clears the explicit stop", lifecycle.explicitlyStopped)
+        assertTrue("fresh open allows the start", lifecycle.shouldStartOnOpen())
+
+        lifecycle.start()
+        await(lifecycle) { it is ServerStatus.Running }
+        assertFalse("a start itself clears the flag too", lifecycle.explicitlyStopped)
+    }
+
+    @Test
+    fun `stop of an already stopped server does not mark an explicit stop`() {
+        val control = FakeControl()
+        val lifecycle = ServerLifecycle(createControl = { control })
+
+        // Nothing running (e.g. the service teardown racing a completed
+        // idle-stop): stop() is a no-op and must not flip the reopen policy.
+        lifecycle.stop()
+        await(lifecycle) { it is ServerStatus.Idle }
+
+        assertFalse(lifecycle.explicitlyStopped)
+        assertTrue(lifecycle.shouldStartOnOpen())
+    }
+
+    @Test
+    fun `starting is not requested while the server is running`() {
+        val control = FakeControl()
+        val lifecycle = ServerLifecycle(createControl = { control })
+
+        lifecycle.start()
+        await(lifecycle) { it is ServerStatus.Running }
+
+        // onStart fires after every onCreate — the gate must swallow the repeat.
+        assertFalse(lifecycle.shouldStartOnOpen())
+
+        lifecycle.stop()
+        await(lifecycle) { it is ServerStatus.Idle }
+    }
+
+    @Test
+    fun `start reaches Running within the reopen budget`() {
+        val control = FakeControl()
+        val lifecycle = ServerLifecycle(createControl = { control })
+
+        // Issue #13 "reopen after idle-stop starts the server ≤ 2 s": the unit
+        // level can only prove the path is never blocked (a fake control binds
+        // instantly); the real bind measurement needs a device — #17.
+        lifecycle.start()
+        await(lifecycle, timeoutMillis = 2_000) { it is ServerStatus.Running }
+
+        lifecycle.stop()
+        await(lifecycle) { it is ServerStatus.Idle }
+    }
+
+    @Test
     fun `status listeners receive transitions on the main thread`() {
         val control = FakeControl()
         val lifecycle = ServerLifecycle(createControl = { control })

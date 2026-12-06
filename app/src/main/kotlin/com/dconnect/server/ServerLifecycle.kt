@@ -33,6 +33,14 @@ import java.util.concurrent.TimeUnit
  * Idle`, and [ServerService] drops its FGS on that transition. Activity after
  * the stop simply starts the server again (the activity's open flow).
  *
+ * Reopen policy (issue #13): the server must come back when the user reopens
+ * the app after an idle-stop, but stay down after an explicit Stop (the
+ * notification button) until a *fresh* open of the activity. That distinction
+ * lives here as [explicitlyStopped] — only [stop] of a *running* server sets it
+ * (the idle-timer and the service teardown that follows an idle-stop never do),
+ * [start] and [onFreshOpen] clear it — plus [shouldStartOnOpen], the single
+ * decision `MainActivity.onStart` makes.
+ *
  * Listeners are delivered on the **main thread** (posted through [mainHandler])
  * so a Service may call `stopForeground`/`stopSelf` from them directly.
  */
@@ -69,6 +77,18 @@ class ServerLifecycle(
     @Volatile
     private var control: ServerControl? = null
 
+    /**
+     * True after an explicit stop (notification "Stop") of a *running* server,
+     * until the next [start] or [onFreshOpen] (issue #13). An idle-timer stop
+     * never sets it — that is what tells `MainActivity` apart "reopen after
+     * idle" (restart) from "reopen after Stop" (stay down). Written on
+     * [executor], read from the main thread — `@Volatile` makes the hand-off
+     * visible.
+     */
+    @Volatile
+    var explicitlyStopped: Boolean = false
+        private set
+
     /** Scheduled on first successful start; only read/written on [executor]. */
     private var idleWatchScheduled = false
 
@@ -91,17 +111,46 @@ class ServerLifecycle(
      * launch always wins the race (issue #12 review, blocker 1). Idempotent, and
      * Ktor's blocking shutdown runs on [executor], never on the main thread.
      * If the process dies before the task runs, the kernel frees the port anyway.
+     *
+     * A stop of a *running* server marks [explicitlyStopped] (issue #13): the
+     * user asked for it, so reopening the app must not restart it. A stop that
+     * finds nothing to stop — e.g. the service teardown racing an already
+     * completed idle-stop — leaves the flag alone.
      */
     fun stop() {
         executor.execute {
             try {
-                stopOnLifecycleThread()
+                stopOnLifecycleThread(explicit = true)
             } catch (t: Throwable) {
                 Log.e(TAG, "server stop failed", t)
                 control = null
                 setStatus(ServerStatus.Idle)
             }
         }
+    }
+
+    /**
+     * A fresh open of `MainActivity` (`savedInstanceState == null`) clears an
+     * explicit stop (issue #13): the notification's Stop button holds the server
+     * down only until the user opens the app anew. Backgrounding and returning
+     * to the *same* activity instance does not call this, so an explicit stop
+     * survives it — see [shouldStartOnOpen].
+     */
+    fun onFreshOpen() {
+        explicitlyStopped = false
+    }
+
+    /**
+     * The one decision behind `MainActivity.onStart` (issue #13): start the
+     * server when the activity (re)opens unless it is already running/starting
+     * or was stopped explicitly. `Stopping`/`Idle`/`Error` all answer *yes* —
+     * a start enqueued behind a stop wins by FIFO, and reopening after a failed
+     * bind retries it (the UI keeps offering "Retry" from `Error` on top).
+     */
+    fun shouldStartOnOpen(): Boolean {
+        if (explicitlyStopped) return false
+        val current = status.value
+        return current !is ServerStatus.Running && current !is ServerStatus.Starting
     }
 
     /**
@@ -121,6 +170,9 @@ class ServerLifecycle(
     /** Runs on [executor] only. */
     private fun startOnLifecycleThread() {
         if (control?.isRunning == true) return
+        // Any start supersedes an explicit stop (issue #13): the fresh-open gate
+        // in MainActivity already cleared it, this covers every other start path.
+        explicitlyStopped = false
         setStatus(ServerStatus.Starting)
         val candidate = createControl()
         try {
@@ -138,8 +190,13 @@ class ServerLifecycle(
     }
 
     /** Runs on [executor] only. */
-    private fun stopOnLifecycleThread() {
+    private fun stopOnLifecycleThread(explicit: Boolean) {
         val current = control ?: return
+        // Only a stop the user asked for marks the server as explicitly stopped
+        // (issue #13); the idle-timer passes explicit = false so its stop stays
+        // restartable on the next open. Set before Stopping so a concurrent
+        // shouldStartOnOpen on the main thread never misses it.
+        if (explicit) explicitlyStopped = true
         setStatus(ServerStatus.Stopping)
         try {
             current.stop(gracePeriodMillis = 0, timeoutMillis = 30_000)
@@ -161,7 +218,7 @@ class ServerLifecycle(
         val idleForMillis = System.currentTimeMillis() - current.lastActivityAtMillis
         if (idleForMillis >= idleTimeoutMillis) {
             Log.i(TAG, "idle for ${idleForMillis}ms — stopping the server (spec #1 idle-timer)")
-            stopOnLifecycleThread()
+            stopOnLifecycleThread(explicit = false)
         }
     }
 
