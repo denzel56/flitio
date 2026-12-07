@@ -103,8 +103,12 @@ app/src/main/kotlin/com/dconnect/
 ├── storage/    FileRepository (фасад, публичный API не менялся), FileStore и FileStorage
 │               (интерфейсы), FileSaver (save/stage), MetadataStore, FileNames,
 │               MimeTypes, FileMetadataJson, StreamCopy, AppIdManager, MediaStoreFileStorage
-├── network/    LanAddress (lanIpv4, pickLanAddress) — из App.kt (issue #28)
-├── mdns/       MdnsAdvertiser (NsdManager) — появится в #14 (спека #1)
+├── network/    LanAddress (lanIpv4, pickLanAddress) — из App.kt (issue #28),
+│               Addresses (единая модель адресов для UI//status), NetworkMonitor
+│               (ConnectivityManager → StateFlow WifiConnected/NoWifi, issue #14)
+├── mdns/       MdnsAdvertiser (NsdManager-сервис + MulticastLock + имя при
+│               конфликте) и MdnsResponder (собственный mDNS-ответчик A-записей
+│               dconnect-<id>.local, UDP 5353) — issue #14 (спека #1, вариант B)
 └── ui/         MainActivity (в нём же MainScreen), theme/Theme.kt;
                 MainViewModel и components/ появятся в #15/#16
 

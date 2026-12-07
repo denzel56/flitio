@@ -3,6 +3,7 @@ package com.dconnect.server
 import android.content.Context
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
+import com.dconnect.network.Addresses
 import com.dconnect.storage.AppIdManager
 import com.dconnect.storage.FakeFileStorage
 import com.dconnect.storage.FileRepository
@@ -105,7 +106,8 @@ class FilesHandlerTest {
                         status =
                             object : StatusProvider {
                                 override val port = 17321
-                                override val addresses = listOf("dconnect-test.local")
+                                override val addresses =
+                                    Addresses(localName = "dconnect-test.local", ipv4 = "192.168.1.42", port = 17321)
                                 override val serverStartedAtMillis = 1_000L
                                 override val lastActivityAtMillis = 2_000L
                             },
@@ -396,8 +398,11 @@ class FilesHandlerTest {
             assertTrue(json.getString("device").isNotEmpty())
             assertEquals(17321, json.getInt("port"))
             val addresses = json.getJSONArray("addresses")
-            assertEquals(1, addresses.length())
-            assertEquals("dconnect-test.local", addresses.getString(0))
+            // The advertised list is built from the Addresses model (issue #14):
+            // the .local target first, the IP fallback second, never 0.0.0.0.
+            assertEquals(2, addresses.length())
+            assertEquals("dconnect-test.local:17321", addresses.getString(0))
+            assertEquals("192.168.1.42:17321", addresses.getString(1))
             assertFalse(addresses.toString().contains("0.0.0.0"))
             assertEquals(1_000L, json.getLong("serverStartedAt"))
             assertEquals(2_000L, json.getLong("lastActivityAt"))

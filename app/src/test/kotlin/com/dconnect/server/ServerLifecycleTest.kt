@@ -1,6 +1,8 @@
 package com.dconnect.server
 
 import android.os.Looper
+import com.dconnect.network.Addresses
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -8,6 +10,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+
+/** The one address value the fake control reports and its source starts with. */
+private val TEST_ADDRESSES = Addresses(localName = "dconnect-test.local", ipv4 = "192.168.1.10", port = 17321)
 
 /**
  * Issue #28 §2: `ServerLifecycle` is the single owner of start/stop, the
@@ -23,7 +28,7 @@ class ServerLifecycleTest {
         override var serverStartedAtMillis = 0L
         override var lastActivityAtMillis = 0L
         override val port = 17321
-        override val addresses = listOf("dconnect-test.local")
+        override val addresses = TEST_ADDRESSES
         var failWith: ServerStartException? = null
         var stopCalls = 0
 
@@ -62,13 +67,16 @@ class ServerLifecycleTest {
     @Test
     fun `start reaches Running with port and addresses`() {
         val control = FakeControl()
-        val lifecycle = ServerLifecycle(createControl = { control })
+        val lifecycle = ServerLifecycle(createControl = { control }, addressSource = MutableStateFlow(TEST_ADDRESSES))
 
         lifecycle.start()
         val status = await(lifecycle) { it is ServerStatus.Running } as ServerStatus.Running
 
         assertEquals(17321, status.port)
-        assertEquals(listOf("dconnect-test.local"), status.addresses)
+        assertEquals(
+            TEST_ADDRESSES,
+            status.addresses,
+        )
         assertTrue(control.isRunning)
         lifecycle.stop()
     }
@@ -76,7 +84,7 @@ class ServerLifecycleTest {
     @Test
     fun `stop reaches Idle and releases the control`() {
         val control = FakeControl()
-        val lifecycle = ServerLifecycle(createControl = { control })
+        val lifecycle = ServerLifecycle(createControl = { control }, addressSource = MutableStateFlow(TEST_ADDRESSES))
 
         lifecycle.start()
         await(lifecycle) { it is ServerStatus.Running }
@@ -90,7 +98,7 @@ class ServerLifecycleTest {
     @Test
     fun `repeated start is idempotent`() {
         val control = FakeControl()
-        val lifecycle = ServerLifecycle(createControl = { control })
+        val lifecycle = ServerLifecycle(createControl = { control }, addressSource = MutableStateFlow(TEST_ADDRESSES))
 
         lifecycle.start()
         await(lifecycle) { it is ServerStatus.Running }
@@ -104,7 +112,7 @@ class ServerLifecycleTest {
     @Test
     fun `bind failure maps the exception to an Error code, never text`() {
         val control = FakeControl().apply { failWith = ServerStartException.PortInUse() }
-        val lifecycle = ServerLifecycle(createControl = { control })
+        val lifecycle = ServerLifecycle(createControl = { control }, addressSource = MutableStateFlow(TEST_ADDRESSES))
 
         lifecycle.start()
         val status = await(lifecycle) { it is ServerStatus.Error } as ServerStatus.Error
@@ -120,6 +128,7 @@ class ServerLifecycleTest {
         val lifecycle =
             ServerLifecycle(
                 createControl = { control },
+                addressSource = MutableStateFlow(TEST_ADDRESSES),
                 idleTimeoutMillis = 100,
                 idleCheckIntervalMillis = 25,
             )
@@ -139,6 +148,7 @@ class ServerLifecycleTest {
         val lifecycle =
             ServerLifecycle(
                 createControl = { control },
+                addressSource = MutableStateFlow(TEST_ADDRESSES),
                 idleTimeoutMillis = 100,
                 idleCheckIntervalMillis = 25,
             )
@@ -164,6 +174,7 @@ class ServerLifecycleTest {
         val lifecycle =
             ServerLifecycle(
                 createControl = { control },
+                addressSource = MutableStateFlow(TEST_ADDRESSES),
                 idleTimeoutMillis = 100,
                 idleCheckIntervalMillis = 25,
             )
@@ -180,7 +191,7 @@ class ServerLifecycleTest {
     @Test
     fun `explicit stop of a running server blocks the reopen start`() {
         val control = FakeControl()
-        val lifecycle = ServerLifecycle(createControl = { control })
+        val lifecycle = ServerLifecycle(createControl = { control }, addressSource = MutableStateFlow(TEST_ADDRESSES))
 
         lifecycle.start()
         await(lifecycle) { it is ServerStatus.Running }
@@ -198,7 +209,7 @@ class ServerLifecycleTest {
     @Test
     fun `fresh open clears an explicit stop and allows the start again`() {
         val control = FakeControl()
-        val lifecycle = ServerLifecycle(createControl = { control })
+        val lifecycle = ServerLifecycle(createControl = { control }, addressSource = MutableStateFlow(TEST_ADDRESSES))
 
         lifecycle.start()
         await(lifecycle) { it is ServerStatus.Running }
@@ -219,7 +230,7 @@ class ServerLifecycleTest {
     @Test
     fun `stop of an already stopped server does not mark an explicit stop`() {
         val control = FakeControl()
-        val lifecycle = ServerLifecycle(createControl = { control })
+        val lifecycle = ServerLifecycle(createControl = { control }, addressSource = MutableStateFlow(TEST_ADDRESSES))
 
         // Nothing running (e.g. the service teardown racing a completed
         // idle-stop): stop() is a no-op and must not flip the reopen policy.
@@ -233,7 +244,7 @@ class ServerLifecycleTest {
     @Test
     fun `starting is not requested while the server is running`() {
         val control = FakeControl()
-        val lifecycle = ServerLifecycle(createControl = { control })
+        val lifecycle = ServerLifecycle(createControl = { control }, addressSource = MutableStateFlow(TEST_ADDRESSES))
 
         lifecycle.start()
         await(lifecycle) { it is ServerStatus.Running }
@@ -248,7 +259,7 @@ class ServerLifecycleTest {
     @Test
     fun `start reaches Running within the reopen budget`() {
         val control = FakeControl()
-        val lifecycle = ServerLifecycle(createControl = { control })
+        val lifecycle = ServerLifecycle(createControl = { control }, addressSource = MutableStateFlow(TEST_ADDRESSES))
 
         // Issue #13 "reopen after idle-stop starts the server ≤ 2 s": the unit
         // level can only prove the path is never blocked (a fake control binds
@@ -263,7 +274,7 @@ class ServerLifecycleTest {
     @Test
     fun `status listeners receive transitions on the main thread`() {
         val control = FakeControl()
-        val lifecycle = ServerLifecycle(createControl = { control })
+        val lifecycle = ServerLifecycle(createControl = { control }, addressSource = MutableStateFlow(TEST_ADDRESSES))
         val received = mutableListOf<ServerStatus>()
         val listener: (ServerStatus) -> Unit = { status -> received.add(status) }
         lifecycle.addStatusListener(listener)
@@ -285,11 +296,41 @@ class ServerLifecycleTest {
         assertEquals(
             listOf<ServerStatus>(
                 ServerStatus.Starting,
-                ServerStatus.Running(port = 17321, addresses = listOf("dconnect-test.local")),
+                ServerStatus.Running(
+                    port = 17321,
+                    addresses = TEST_ADDRESSES,
+                ),
                 ServerStatus.Stopping,
                 ServerStatus.Idle,
             ),
             received,
         )
+    }
+
+    @Test
+    fun `address source changes re-emit Running while the server runs (issue #14)`() {
+        val control = FakeControl()
+        val source = MutableStateFlow(Addresses(localName = null, ipv4 = "192.168.1.10", port = 17321))
+        val lifecycle = ServerLifecycle(createControl = { control }, addressSource = source)
+
+        lifecycle.start()
+        await(lifecycle) { it is ServerStatus.Running }
+
+        // mDNS registration (or a Wi-Fi change) updates the source — the UI must
+        // see it through Running, not a start-time snapshot.
+        source.value = Addresses(localName = "dconnect-ab12.local", ipv4 = "192.168.1.10", port = 17321)
+        val updated =
+            await(lifecycle) {
+                it is ServerStatus.Running && it.addresses.localName == "dconnect-ab12.local"
+            } as ServerStatus.Running
+        assertEquals("dconnect-ab12.local:17321", updated.addresses.localTarget)
+
+        lifecycle.stop()
+        await(lifecycle) { it is ServerStatus.Idle }
+
+        // After the stop the watcher is cancelled — no zombie Running re-emits.
+        source.value = Addresses(localName = "dconnect-zz99.local", ipv4 = "", port = 17321)
+        Thread.sleep(100)
+        assertTrue(lifecycle.status.value is ServerStatus.Idle)
     }
 }

@@ -1,23 +1,28 @@
 package com.dconnect
 
 import android.app.Application
-import android.util.Log
-import com.dconnect.network.lanIpv4
+import android.net.ConnectivityManager
+import android.net.nsd.NsdManager
+import android.net.wifi.WifiManager
+import com.dconnect.mdns.MdnsAdvertiser
+import com.dconnect.mdns.MdnsResponder
+import com.dconnect.network.NetworkMonitor
 import com.dconnect.server.ServerEngine
 import com.dconnect.server.ServerLifecycle
+import com.dconnect.server.ServerStatus
 import com.dconnect.server.StaticHandler
 import com.dconnect.storage.AppIdManager
 import com.dconnect.storage.FileRepository
 
 /**
- * Composition root (issue #28 §2): creates the storage dependencies and holds a
- * *reference* to [serverLifecycle] — the single owner of start/stop, the state
- * machine and the idle-timer. All orchestration logic moved out of this class
- * (`App` used to run the lifecycle queue and the engine itself); what stays is
- * dependency wiring and the address shown in the FGS notification.
+ * Composition root (issue #28 §2): creates the storage and network
+ * dependencies and holds a *reference* to [serverLifecycle] — the single owner
+ * of start/stop, the state machine and the idle-timer. All orchestration logic
+ * lives elsewhere; what stays is dependency wiring, the mDNS lifetime (issue
+ * #14) and the address shown in the FGS notification.
  */
 class App : Application() {
-    /** One instance per process, shared by [serverLifecycle] and [serverAddress]. */
+    /** One instance per process, shared by [serverLifecycle] and the mDNS name. */
     private val appIdManager: AppIdManager by lazy { AppIdManager(this) }
 
     /**
@@ -29,9 +34,41 @@ class App : Application() {
     private val fileRepository: FileRepository by lazy { FileRepository(this, appIdManager) }
 
     /**
+     * Wi-Fi state for mDNS re-registration (issue #14): started once in
+     * [onCreate] and kept for the process lifetime — cheap (one callback
+     * registration) and the initial scan fills the address before the server
+     * ever starts.
+     */
+    private val networkMonitor: NetworkMonitor by lazy {
+        NetworkMonitor(getSystemService(ConnectivityManager::class.java))
+    }
+
+    /** A-record responder for `dconnect-<id>.local` (issue #14, variant B). */
+    private val mdnsResponder: MdnsResponder by lazy { MdnsResponder() }
+
+    /**
+     * The mDNS authority (issue #14): NsdManager service + hostname responder,
+     * MulticastLock and the one `Addresses` model every consumer reads.
+     */
+    private val mdnsAdvertiser: MdnsAdvertiser by lazy {
+        MdnsAdvertiser(
+            nsdManager = getSystemService(NsdManager::class.java),
+            multicastLock =
+                getSystemService(WifiManager::class.java)
+                    .createMulticastLock(MULTICAST_LOCK_TAG)
+                    .apply { setReferenceCounted(false) },
+            idManager = appIdManager,
+            networkMonitor = networkMonitor,
+            responder = mdnsResponder,
+        )
+    }
+
+    /**
      * The process-wide server state machine (issue #28 §2). `App` does not
      * touch it beyond handing it to callers: `ServerService` calls
      * [ServerLifecycle.start]/[stop] and observes [ServerLifecycle.status].
+     * The address source is the mDNS model (issue #14) — `GET /status`, the
+     * `Running` state and the notification all read the same `Addresses`.
      */
     val serverLifecycle: ServerLifecycle by lazy {
         ServerLifecycle(
@@ -39,44 +76,55 @@ class App : Application() {
                 ServerEngine(
                     repository = fileRepository,
                     staticContent = StaticHandler(this),
-                    // One source for every consumer: the notification, `GET /status`
-                    // and Running.addresses all show the same working address
-                    // (LAN IPv4 with fallback to .local) — PR #29 review, blocker 1.
-                    addressSupplier = { listOf(serverAddress) },
+                    addressSupplier = { mdnsAdvertiser.addresses.value },
                 )
             },
+            addressSource = mdnsAdvertiser.addresses,
         )
     }
 
-    @Volatile private var cachedHostName: String? = null
-
     override fun onCreate() {
         super.onCreate()
-        // Warm the host name off the main thread: the FGS notification reads
+        networkMonitor.start()
+        // mDNS lives exactly as long as the server (issue #14): `Running` →
+        // advertise (acquire the MulticastLock), any other state → deregister
+        // and release it — including an idle-timer stop. Delivered on the main
+        // thread; both advertiser calls are idempotent.
+        serverLifecycle.addStatusListener { status ->
+            if (status is ServerStatus.Running) {
+                mdnsAdvertiser.start(status.port)
+            } else {
+                mdnsAdvertiser.stop()
+            }
+        }
+        // Warm the app id off the main thread: the FGS notification reads
         // serverAddress in onStartCommand, and the first-ever id generation
         // performs a synchronous SharedPreferences commit (issue #12 review, #4).
-        // AppIdManager is thread-safe, so losing the race to onStartCommand is
-        // harmless — both callers serialize on its lock.
-        Thread({ cachedHostName = appIdManager.hostName }, "dconnect-address-warmup")
+        // AppIdManager is thread-safe, so losing the race is harmless — and the
+        // id is re-read from it after every conflict regeneration (issue #14),
+        // so no cached copy of the name can go stale here.
+        Thread({ appIdManager.hostName }, "dconnect-appid-warmup")
             .apply { isDaemon = true }
             .start()
     }
 
     /**
-     * The address shown everywhere: in the FGS notification, in `GET /status`
-     * (`addresses[]`) and in [com.dconnect.server.ServerStatus.Running]: the LAN
-     * IPv4 that works today, because the mDNS name only resolves after #14
-     * registers it (spec FR-1.2 — show `IP:port` until mDNS works; `0.0.0.0`
-     * is a bind address and is never shown). Falls back to
-     * `dconnect-<id>.local:port` when no interface is up. The IP is re-read on
-     * each call (socket metadata only, no I/O); the host name comes from the
-     * cache warmed in [onCreate].
+     * The address shown in the FGS notification — built from the same
+     * [com.dconnect.network.Addresses] model as `GET /status` and the UI
+     * (issue #14): the `.local` target only while mDNS advertises it, then
+     * `IP:port`, and the host name as a last-resort label when no interface is
+     * up (the notification is built before the server reaches `Running`, so it
+     * usually shows `IP:port`).
      */
     val serverAddress: String
-        get() =
-            lanIpv4()?.let { "$it:${BuildConfig.SERVER_PORT}" }
-                ?: "$hostName:${BuildConfig.SERVER_PORT}"
+        get() {
+            val addresses = mdnsAdvertiser.addresses.value
+            return addresses.localTarget
+                ?: addresses.ipPort.ifEmpty { "${appIdManager.hostName}:${BuildConfig.SERVER_PORT}" }
+        }
 
-    private val hostName: String
-        get() = cachedHostName ?: appIdManager.hostName.also { cachedHostName = it }
+    companion object {
+        /** Held while mDNS is advertised; released when the server stops (issue #14). */
+        private const val MULTICAST_LOCK_TAG = "dconnect-mdns"
+    }
 }
