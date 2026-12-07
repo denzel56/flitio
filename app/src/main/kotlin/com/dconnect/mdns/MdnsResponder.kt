@@ -23,6 +23,10 @@ import java.net.SocketTimeoutException
  * - sends one unsolicited announcement when the name/IP is set or changes;
  * - ignores everything else (other names, other record types, responses,
  *   malformed packets) and never throws out of the receive loop;
+ * - **IPv4 only**: no `AAAA` answer is produced (the spec model is
+ *   `Addresses.ipv4`), so on a dual-stack network a client that prefers AAAA
+ *   may fail to resolve the name and fall back to `IP:port` (FR-2.3) —
+ *   accepted for the spec's Wi-Fi/IPv4 LAN scope;
  * - does **not** probe for name conflicts itself: the id is random
  *   `[a-z0-9]{4}` and a collision is detected by [MdnsAdvertiser] — either
  *   NsdManager auto-renames the service or it fails with

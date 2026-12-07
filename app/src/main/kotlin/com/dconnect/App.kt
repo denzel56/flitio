@@ -103,7 +103,7 @@ class App : Application() {
         // AppIdManager is thread-safe, so losing the race is harmless — and the
         // id is re-read from it after every conflict regeneration (issue #14),
         // so no cached copy of the name can go stale here.
-        Thread({ appIdManager.hostName }, "dconnect-address-warmup")
+        Thread({ appIdManager.hostName }, "dconnect-appid-warmup")
             .apply { isDaemon = true }
             .start()
     }

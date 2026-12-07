@@ -13,9 +13,9 @@ import io.ktor.server.engine.embeddedServer
 import io.ktor.server.response.ApplicationSendPipeline
 import io.ktor.server.response.appendIfAbsent
 import io.ktor.server.routing.routing
+import kotlinx.coroutines.runBlocking
 import java.io.IOException
 import java.net.BindException
-import kotlinx.coroutines.runBlocking
 
 /**
  * Ktor CIO engine (issue #3): routes and plugins only — it creates no storage
@@ -139,8 +139,12 @@ class ServerEngine(
      */
     private fun resolveBoundPort(started: EmbeddedServer<*, *>): Int =
         try {
-            runBlocking { started.engine.resolvedConnectors().firstOrNull()?.port }
-                ?.takeIf { it > 0 }
+            runBlocking {
+                started.engine
+                    .resolvedConnectors()
+                    .firstOrNull()
+                    ?.port
+            }?.takeIf { it > 0 }
                 ?: BuildConfig.SERVER_PORT
         } catch (e: Exception) {
             BuildConfig.SERVER_PORT

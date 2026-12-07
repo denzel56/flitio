@@ -85,6 +85,12 @@ class MdnsAdvertiser(
      * The single address model (issue #14): live, updated on every Wi-Fi/IP
      * change, mDNS registration result and id regeneration. `localName` is
      * null until the `.local` name actually resolves.
+     *
+     * While no server runs (`Idle`/`Error`) the port stays the configured
+     * [BuildConfig.SERVER_PORT] — the port a start would bind; in that state
+     * `GET /status` is not served at all, and the UI keeps addresses hidden
+     * (FR-1.4), so no consumer can see a port nobody listens on. `start(port)`
+     * replaces it with the port the engine actually bound.
      */
     val addresses: StateFlow<Addresses> = _addresses.asStateFlow()
 

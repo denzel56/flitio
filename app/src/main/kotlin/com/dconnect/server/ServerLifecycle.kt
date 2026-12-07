@@ -54,12 +54,13 @@ import java.util.concurrent.TimeUnit
 class ServerLifecycle(
     private val createControl: () -> ServerControl,
     /**
-     * The live address model (issue #14). While the server is `Running`, every
-     * change (mDNS registration, Wi-Fi/IP change) re-emits `Running` with fresh
-     * [Addresses] so the UI and `GET /status` read the same truth — no stale
-     * start-time snapshot, no second source of addresses.
+     * The live address model (issue #14) — required, never optional: while the
+     * server is `Running`, every change (mDNS registration, Wi-Fi/IP change)
+     * re-emits `Running` with fresh [Addresses] so the UI and `GET /status`
+     * read the same truth — no stale start-time snapshot, no second source of
+     * addresses. Tests substitute their own flow.
      */
-    private val addressSource: StateFlow<Addresses>? = null,
+    private val addressSource: StateFlow<Addresses>,
     private val idleTimeoutMillis: Long = IDLE_TIMEOUT_MILLIS,
     private val idleCheckIntervalMillis: Long = IDLE_CHECK_INTERVAL_MILLIS,
 ) {
@@ -237,16 +238,14 @@ class ServerLifecycle(
      */
     private fun watchAddresses() {
         addressesJob?.cancel()
-        val source = addressSource ?: return
         addressesJob =
-            source
+            addressSource
                 .onEach { addresses ->
                     val current = _status.value
                     if (current is ServerStatus.Running && current.addresses != addresses) {
                         setStatus(current.copy(addresses = addresses))
                     }
-                }
-                .launchIn(addressScope)
+                }.launchIn(addressScope)
     }
 
     /**
