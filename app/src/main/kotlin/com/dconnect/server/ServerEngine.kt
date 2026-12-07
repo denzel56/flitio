@@ -14,6 +14,7 @@ import io.ktor.server.response.ApplicationSendPipeline
 import io.ktor.server.response.appendIfAbsent
 import io.ktor.server.routing.routing
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import java.net.BindException
 
@@ -134,16 +135,26 @@ class ServerEngine(
      * The port the engine actually bound (issue #14): Ktor resolves the
      * connector specs after the bind (`ApplicationEngine.resolvedConnectors()`),
      * so a configured `port = 0` would report the ephemeral port the OS chose
-     * instead of `0`. Any failure falls back to the configured port — which is
-     * what we bound in practice, since [start] only returns after a successful bind.
+     * instead of `0`.
+     *
+     * `resolvedConnectors()` is suspend and this reader is synchronous, so it
+     * runs under `runBlocking` — on the **lifecycle executor thread**, never
+     * the main one (review PR #31, итерация 2: no ANR). The await cannot stall
+     * that thread in practice: [start] only returns after the bind, and CIO
+     * completes the resolved connectors *before* `startupJob`. The timeout
+     * additionally bounds the pathological case so a Ktor regression can never
+     * wedge the lifecycle queue; on timeout, a non-positive port or any
+     * exception the configured port is reported — which is what we bound.
      */
     private fun resolveBoundPort(started: EmbeddedServer<*, *>): Int =
         try {
             runBlocking {
-                started.engine
-                    .resolvedConnectors()
-                    .firstOrNull()
-                    ?.port
+                withTimeoutOrNull(PORT_RESOLVE_TIMEOUT_MILLIS) {
+                    started.engine
+                        .resolvedConnectors()
+                        .firstOrNull()
+                        ?.port
+                }
             }?.takeIf { it > 0 }
                 ?: BuildConfig.SERVER_PORT
         } catch (e: Exception) {
@@ -185,6 +196,13 @@ class ServerEngine(
     override val addresses: Addresses
         get() = addressSupplier()
 }
+
+/**
+ * Upper bound for the port readout in [ServerEngine.resolveBoundPort]: the
+ * await is immediate after a successful bind (see its KDoc), so this only
+ * keeps a hypothetical Ktor regression from stalling the lifecycle thread.
+ */
+private const val PORT_RESOLVE_TIMEOUT_MILLIS = 1_000L
 
 /**
  * `Cache-Control: no-store` on every response (spec #1): set at the start of the
