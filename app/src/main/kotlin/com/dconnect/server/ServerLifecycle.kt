@@ -3,9 +3,16 @@ package com.dconnect.server
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import com.dconnect.network.Addresses
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
@@ -46,6 +53,13 @@ import java.util.concurrent.TimeUnit
  */
 class ServerLifecycle(
     private val createControl: () -> ServerControl,
+    /**
+     * The live address model (issue #14). While the server is `Running`, every
+     * change (mDNS registration, Wi-Fi/IP change) re-emits `Running` with fresh
+     * [Addresses] so the UI and `GET /status` read the same truth — no stale
+     * start-time snapshot, no second source of addresses.
+     */
+    private val addressSource: StateFlow<Addresses>? = null,
     private val idleTimeoutMillis: Long = IDLE_TIMEOUT_MILLIS,
     private val idleCheckIntervalMillis: Long = IDLE_CHECK_INTERVAL_MILLIS,
 ) {
@@ -76,6 +90,10 @@ class ServerLifecycle(
     /** The bound server; only touched on [executor]. */
     @Volatile
     private var control: ServerControl? = null
+
+    /** Re-emits `Running` on address changes; cancelled with the server. */
+    private val addressScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var addressesJob: Job? = null
 
     /**
      * True after an explicit stop (notification "Stop") of a *running* server,
@@ -179,6 +197,7 @@ class ServerLifecycle(
             candidate.start()
             control = candidate
             setStatus(ServerStatus.Running(candidate.port, candidate.addresses))
+            watchAddresses()
             scheduleIdleWatch()
         } catch (e: ServerStartException) {
             Log.e(TAG, "server start failed: ${e.javaClass.simpleName}")
@@ -198,12 +217,36 @@ class ServerLifecycle(
         // shouldStartOnOpen on the main thread never misses it.
         if (explicit) explicitlyStopped = true
         setStatus(ServerStatus.Stopping)
+        addressesJob?.cancel()
+        addressesJob = null
         try {
             current.stop(gracePeriodMillis = 0, timeoutMillis = 30_000)
         } finally {
             control = null
             setStatus(ServerStatus.Idle)
         }
+    }
+
+    /**
+     * Issue #14: while the server runs, mirror every change of [addressSource]
+     * into `Running.addresses` — the same value `GET /status` reads per request
+     * through the engine's supplier, so the two can never disagree. An
+     * identical value (the current state replayed on subscribe) is skipped;
+     * [stopOnLifecycleThread] cancels the job before the state leaves `Running`,
+     * so a stopped engine is never mirrored.
+     */
+    private fun watchAddresses() {
+        addressesJob?.cancel()
+        val source = addressSource ?: return
+        addressesJob =
+            source
+                .onEach { addresses ->
+                    val current = _status.value
+                    if (current is ServerStatus.Running && current.addresses != addresses) {
+                        setStatus(current.copy(addresses = addresses))
+                    }
+                }
+                .launchIn(addressScope)
     }
 
     /**

@@ -1,6 +1,8 @@
 package com.dconnect.server
 
 import android.os.Looper
+import com.dconnect.network.Addresses
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -23,7 +25,7 @@ class ServerLifecycleTest {
         override var serverStartedAtMillis = 0L
         override var lastActivityAtMillis = 0L
         override val port = 17321
-        override val addresses = listOf("dconnect-test.local")
+        override val addresses = Addresses(localName = "dconnect-test.local", ipv4 = "192.168.1.10", port = 17321)
         var failWith: ServerStartException? = null
         var stopCalls = 0
 
@@ -68,7 +70,10 @@ class ServerLifecycleTest {
         val status = await(lifecycle) { it is ServerStatus.Running } as ServerStatus.Running
 
         assertEquals(17321, status.port)
-        assertEquals(listOf("dconnect-test.local"), status.addresses)
+        assertEquals(
+            Addresses(localName = "dconnect-test.local", ipv4 = "192.168.1.10", port = 17321),
+            status.addresses,
+        )
         assertTrue(control.isRunning)
         lifecycle.stop()
     }
@@ -285,11 +290,41 @@ class ServerLifecycleTest {
         assertEquals(
             listOf<ServerStatus>(
                 ServerStatus.Starting,
-                ServerStatus.Running(port = 17321, addresses = listOf("dconnect-test.local")),
+                ServerStatus.Running(
+                    port = 17321,
+                    addresses = Addresses(localName = "dconnect-test.local", ipv4 = "192.168.1.10", port = 17321),
+                ),
                 ServerStatus.Stopping,
                 ServerStatus.Idle,
             ),
             received,
         )
+    }
+
+    @Test
+    fun `address source changes re-emit Running while the server runs (issue #14)`() {
+        val control = FakeControl()
+        val source = MutableStateFlow(Addresses(localName = null, ipv4 = "192.168.1.10", port = 17321))
+        val lifecycle = ServerLifecycle(createControl = { control }, addressSource = source)
+
+        lifecycle.start()
+        await(lifecycle) { it is ServerStatus.Running }
+
+        // mDNS registration (or a Wi-Fi change) updates the source — the UI must
+        // see it through Running, not a start-time snapshot.
+        source.value = Addresses(localName = "dconnect-ab12.local", ipv4 = "192.168.1.10", port = 17321)
+        val updated =
+            await(lifecycle) {
+                it is ServerStatus.Running && it.addresses.localName == "dconnect-ab12.local"
+            } as ServerStatus.Running
+        assertEquals("dconnect-ab12.local:17321", updated.addresses.localTarget)
+
+        lifecycle.stop()
+        await(lifecycle) { it is ServerStatus.Idle }
+
+        // After the stop the watcher is cancelled — no zombie Running re-emits.
+        source.value = Addresses(localName = "dconnect-zz99.local", ipv4 = "", port = 17321)
+        Thread.sleep(100)
+        assertTrue(lifecycle.status.value is ServerStatus.Idle)
     }
 }

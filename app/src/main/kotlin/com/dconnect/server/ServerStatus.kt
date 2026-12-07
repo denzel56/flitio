@@ -1,5 +1,7 @@
 package com.dconnect.server
 
+import com.dconnect.network.Addresses
+
 /**
  * State machine of the HTTP server (spec #1, issue #28 §2 — the type #13 asked
  * for): observable as a `StateFlow<ServerStatus>` from [ServerLifecycle], the
@@ -13,10 +15,15 @@ sealed interface ServerStatus {
     /** Start enqueued on the lifecycle thread; bind not finished. */
     data object Starting : ServerStatus
 
-    /** Bound and answering: [port] and the advertised [addresses] for the UI. */
+    /**
+     * Bound and answering: [port] and the advertised [addresses] for the UI.
+     * The snapshot is re-emitted while the server runs whenever the address
+     * source changes (issue #14: mDNS registration, Wi-Fi/IP changes) — the UI
+     * never reads a stale `.local` from this state.
+     */
     data class Running(
         val port: Int,
-        val addresses: List<String>,
+        val addresses: Addresses,
     ) : ServerStatus
 
     /** Stop in progress (explicit stop or idle-timeout). */

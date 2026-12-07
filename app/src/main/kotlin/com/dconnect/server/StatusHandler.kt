@@ -20,8 +20,10 @@ import org.json.JSONObject
  *
  * Timestamps are epoch millis (issue default). The file counts come from the
  * injected [FileStore] (issue #28 §3), port/addresses/timestamps from the
- * injected [StatusProvider] (the running engine) — until #14 the address list
- * is a `.local` stub, never the bind address `0.0.0.0`.
+ * injected [StatusProvider] (the running engine) — `addresses[]` is built from
+ * the live [com.dconnect.network.Addresses] model (issue #14): the `.local`
+ * target only while mDNS advertises it, `IP:port` otherwise/always (FR-2.3),
+ * never the bind address `0.0.0.0`.
  * `serverStartedAt`/`lastActivityAt` also feed the idle-timer of [ServerLifecycle].
  * `GET /status` counts as activity (FR-5.2) — the activity interceptor runs
  * before routing, so an open tab polling this endpoint keeps the server awake.
@@ -33,7 +35,7 @@ fun Routing.statusHandler(
     get("/status") {
         val visible = repository.getVisibleFiles()
         val addressArray = JSONArray()
-        status.addresses.forEach { addressArray.put(it) }
+        status.addresses.advertised().forEach { addressArray.put(it) }
 
         val files =
             JSONObject()

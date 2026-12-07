@@ -4,6 +4,7 @@ import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import androidx.test.core.app.ApplicationProvider
+import com.dconnect.network.Addresses
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -108,7 +109,12 @@ class ServerServiceTest {
     fun `idle stop after Running drops the foreground and stops self`() {
         val service = service()
 
-        service.onServerStatus(ServerStatus.Running(port = 17321, addresses = listOf("dconnect-test.local")))
+        service.onServerStatus(
+            ServerStatus.Running(
+                port = 17321,
+                addresses = Addresses(localName = "dconnect-test.local", ipv4 = "192.168.1.10", port = 17321),
+            ),
+        )
         service.onServerStatus(ServerStatus.Idle)
 
         val shadow = shadowOf(service)

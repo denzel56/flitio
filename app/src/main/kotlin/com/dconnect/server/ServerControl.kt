@@ -1,14 +1,20 @@
 package com.dconnect.server
 
+import com.dconnect.network.Addresses
+
 /**
  * Values behind `GET /status` (issue #28 §3): the handler depends on this
  * interface, not on [ServerEngine].
  */
 interface StatusProvider {
+    /** The port actually bound, not the configured one (issue #14). */
     val port: Int
 
-    /** Addresses advertised to the browser; never the bind address `0.0.0.0`. */
-    val addresses: List<String>
+    /**
+     * The one address model (issue #14): real LAN IPv4 (never the bind
+     * address `0.0.0.0`) plus the `.local` name only while it resolves.
+     */
+    val addresses: Addresses
 
     /** Epoch millis of a successful start; 0 while stopped (spec #1 /status). */
     val serverStartedAtMillis: Long
