@@ -17,8 +17,11 @@ import androidx.compose.runtime.Composable
  * - No elevation tint is used in the design: spec #1 wants thin borders
  *   instead of shadows (the components of #16 outline surfaces with
  *   [DconnectColors.Border]).
+ *
+ * Internal (not private) so unit tests can assert the `contentColorFor`
+ * invariants — see `ContentColorTest`.
  */
-private val DconnectColorScheme =
+internal val DconnectColorScheme =
     lightColorScheme(
         primary = DconnectColors.Accent,
         onPrimary = DconnectColors.Surface,
@@ -45,12 +48,17 @@ private val DconnectColorScheme =
         // stay on the palette instead of introducing a new dark surface.
         inverseSurface = DconnectColors.Text,
         inverseOnSurface = DconnectColors.Surface,
-        // White container with error text — the same pattern as the page
-        // (styles.css `.chip.is-error`, `#toast`).
+        // Solid error keeps the error family unambiguous for contentColorFor
+        // (found on the device, PR #33): with a *white* errorContainer,
+        // contentColorFor(#FFFFFF) matched errorContainer before surface and
+        // a plain `Surface { Text() }` rendered error-colored text. Red keys
+        // now always resolve to white content and white keys to dark content,
+        // whatever order the chain uses. The page puts error *text* on white
+        // surfaces via an explicit color, not via errorContainer.
         error = DconnectColors.Error,
         onError = DconnectColors.Surface,
-        errorContainer = DconnectColors.Surface,
-        onErrorContainer = DconnectColors.Error,
+        errorContainer = DconnectColors.Error,
+        onErrorContainer = DconnectColors.Surface,
         // One border color for both outline roles — CSS `--border`.
         outline = DconnectColors.Border,
         outlineVariant = DconnectColors.Border,
