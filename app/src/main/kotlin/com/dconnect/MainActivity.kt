@@ -7,9 +7,12 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
 import com.dconnect.server.ServerLifecycle
@@ -87,7 +90,14 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun MainScreen() {
-    Surface {
+    // The stub paints the themed screen background explicitly (checked on the
+    // device, PR #33): a bare `Surface { … }` wraps the text only, so the
+    // system window background (#FAFAFA) showed instead of the palette
+    // `background` (#F7F7F8). contentColorFor(background) supplies onBackground.
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background,
+    ) {
         Text(stringResource(R.string.app_name))
     }
 }

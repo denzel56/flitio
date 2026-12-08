@@ -1,0 +1,52 @@
+package com.dconnect.ui.theme
+
+import androidx.compose.ui.graphics.Color
+
+/**
+ * The single place where the app's palette hexes live (issue #15: "Hex
+ * constants — in one place").
+ *
+ * Every value mirrors one CSS variable of the browser page (`styles.css`,
+ * `:root`): the phone app and the page opened on the PC must render the same
+ * colours (spec #1, "Дизайн"). `PaletteTest` keeps the two sides in sync —
+ * changing a hex here without changing the CSS variable (or vice versa)
+ * fails the build.
+ *
+ * Note on the neutrals: issue #15 quotes the pre-update base
+ * (#FAF9F5/#F2F1EC/#6B6A67/#E6E4DC). The owner replaced it in spec #1
+ * (comment of 2026-12-02, from the PR #24 review) with the light neutrals
+ * below; accent #6C8EF5, progress #8FBF8F/#A8D5A2 and error #C96A5E keep
+ * their original spec hexes. The values are what the spec fixes — this file
+ * only gives them a name.
+ */
+object DconnectColors {
+    /** CSS `--bg`: the background behind every surface. */
+    val Background = Color(0xFFF7F7F8)
+
+    /** CSS `--surface`: cards, rows, buttons — raised content. */
+    val Surface = Color(0xFFFFFFFF)
+
+    /** CSS `--surface-2`: chips, inputs, progress track — recessed content. */
+    val Surface2 = Color(0xFFF2F2F4)
+
+    /** CSS `--text`: primary text on background/surface. */
+    val Text = Color(0xFF1F1E1D)
+
+    /** CSS `--muted`: secondary text, meta lines, placeholders. */
+    val Muted = Color(0xFF6E6E73)
+
+    /** CSS `--accent`: soft blue — download and copy-address only (spec #1). */
+    val Accent = Color(0xFF6C8EF5)
+
+    /** CSS `--progress`: muted green fill — the only progress indicator. */
+    val Progress = Color(0xFF8FBF8F)
+
+    /** CSS `--progress-light`: lighter green for the "done" state. */
+    val ProgressLight = Color(0xFFA8D5A2)
+
+    /** CSS `--error`: errors only, always with a suggested action (spec #1). */
+    val Error = Color(0xFFC96A5E)
+
+    /** CSS `--border`: thin borders instead of shadows (spec #1). */
+    val Border = Color(0xFFE5E5E8)
+}
