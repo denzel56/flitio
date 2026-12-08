@@ -11,6 +11,14 @@ import androidx.compose.ui.unit.dp
  * 16px`, cards and the drop zone use `20px` — so a card has the same shape
  * on the phone and in the browser. Elevation shadows are not part of the
  * design; components outline surfaces with [DconnectColors.Border].
+ *
+ * Slot mapping — pick the slot by the element, not by the size (issue #15
+ * review, so #16 does not have to guess):
+ *
+ * | Slot                    | dp | `styles.css` element         |
+ * |-------------------------|----|------------------------------|
+ * | `extraSmall`/`small`/`medium` | 16 | `.row`, `.btn`, `.chip`, `.pill` |
+ * | `large`/`extraLarge`    | 20 | `.card`, `#drop-zone`         |
  */
 val DconnectShapes =
     Shapes(
