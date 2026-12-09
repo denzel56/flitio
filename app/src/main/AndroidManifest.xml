@@ -37,6 +37,20 @@
             android:name=".server.ServerService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+        <!-- Staged outgoing copies are opened from cacheDir/outgoing/ with
+             ACTION_VIEW (issue #16): a content:// uri from this provider is
+             what keeps the intent free of FileUriExposedException (FR-3.4).
+             exported=false + grantUriPermissions: access lasts only for the
+             one intent that carries FLAG_GRANT_READ_URI_PERMISSION. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
     </application>
 
 </manifest>

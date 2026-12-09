@@ -160,6 +160,15 @@ class ServerLifecycle(
     }
 
     /**
+     * Epoch millis of the last accepted HTTP request, or `null` while no
+     * server runs — the source of the screen line «Last activity: N sec ago»
+     * (issue #16). Safe from any thread: [control] is `@Volatile` and only
+     * written on [executor]; the engine's counter is `@Volatile` too.
+     */
+    val lastActivityAtMillis: Long?
+        get() = control?.lastActivityAtMillis
+
+    /**
      * The one decision behind `MainActivity.onStart` (issue #13): start the
      * server when the activity (re)opens unless it is already running/starting
      * or was stopped explicitly. `Stopping`/`Idle`/`Error` all answer *yes* —

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- FileProvider paths (issue #16): only the staged outgoing copies in
+     cacheDir/outgoing/ are ever opened with ACTION_VIEW — incoming files
+     resolve through their MediaStore uri, never through a file path. -->
+<paths>
+    <cache-path
+        name="outgoing"
+        path="outgoing/" />
+</paths>
