@@ -25,4 +25,28 @@
     <string name="reset_id_confirm">Reset</string>
     <string name="reset_id_cancel">Cancel</string>
     <string name="waiting_for_phone">Waiting for phone…</string>
+    <!-- issue #16: StatusCard states (Idle / Starting / Stopping) and the
+         typed start-error codes of ServerErrorCode (mapped by code, never by
+         an exception message — see StatusCard.statusLabelRes). -->
+    <string name="status_idle">Stopped</string>
+    <string name="status_starting">Starting…</string>
+    <string name="status_stopping">Stopping…</string>
+    <string name="error_port_in_use">Port is busy</string>
+    <string name="error_already_running">Server is already running</string>
+    <string name="error_unknown">Could not start the server</string>
+    <!-- issue #16: AddressCard copy/open + reset-id dialog. -->
+    <string name="retry">Retry</string>
+    <string name="address_copied">Copied</string>
+    <string name="address_fallback_hint">mDNS is unavailable on this network — use the IP address</string>
+    <string name="name_conflict_warning">The address name was already taken — a new ID was generated, use the new address</string>
+    <!-- issue #16: the screen list title (spec #1 UI mock). -->
+    <string name="files_on_phone">On the phone</string>
+    <!-- File-size units of the browser dictionary (i18n.js `units`), RU + EN. -->
+    <string-array name="size_units">
+        <item>B</item>
+        <item>KB</item>
+        <item>MB</item>
+        <item>GB</item>
+        <item>TB</item>
+    </string-array>
 </resources>

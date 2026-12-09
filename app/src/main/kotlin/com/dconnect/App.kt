@@ -1,9 +1,15 @@
 package com.dconnect
 
+import android.app.AlarmManager
 import android.app.Application
+import android.app.PendingIntent
+import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.nsd.NsdManager
 import android.net.wifi.WifiManager
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import com.dconnect.mdns.MdnsAdvertiser
 import com.dconnect.mdns.MdnsResponder
 import com.dconnect.network.NetworkMonitor
@@ -13,6 +19,8 @@ import com.dconnect.server.ServerStatus
 import com.dconnect.server.StaticHandler
 import com.dconnect.storage.AppIdManager
 import com.dconnect.storage.FileRepository
+import com.dconnect.ui.MainViewModel
+import kotlin.system.exitProcess
 
 /**
  * Composition root (issue #28 §2): creates the storage and network
@@ -83,6 +91,56 @@ class App : Application() {
         )
     }
 
+    /**
+     * Factory of the screen's ViewModel (issue #16): the single place that
+     * wires the UI to the process-wide dependencies — lifecycle, file
+     * repository, app id and the mDNS name-conflict flag. The ViewModel holds
+     * no `Application` state itself beyond an application [Context] for
+     * `FileProvider`/`ContentResolver`.
+     */
+    val mainViewModelFactory: ViewModelProvider.Factory by lazy {
+        viewModelFactory {
+            initializer {
+                MainViewModel(
+                    context = applicationContext,
+                    lifecycle = serverLifecycle,
+                    repository = fileRepository,
+                    idManager = appIdManager,
+                    nameConflictSource = mdnsAdvertiser.nameConflict,
+                    restartApp = { restartProcess() },
+                )
+            }
+        }
+    }
+
+    /**
+     * «Сбросить ID» (issue #16): the id is already regenerated in [AppIdManager]
+     * when this runs, so the process has to come back under the new
+     * `dconnect-<id>` name — exactly what the confirmation dialog promises.
+     *
+     * The relaunch intent is scheduled with [AlarmManager] *before* the
+     * process exits: the system delivers it into the fresh process (a direct
+     * `startActivity` here could die with us), and `START_STICKY` (issue #12)
+     * brings the FGS/server back in between with the new id.
+     */
+    private fun restartProcess() {
+        val relaunch =
+            Intent(this, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            }
+        val pending =
+            PendingIntent.getActivity(
+                this,
+                // requestCode
+                0,
+                relaunch,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+        getSystemService(AlarmManager::class.java)
+            .set(AlarmManager.RTC, System.currentTimeMillis() + RESTART_DELAY_MILLIS, pending)
+        exitProcess(0)
+    }
+
     override fun onCreate() {
         super.onCreate()
         networkMonitor.start()
@@ -126,5 +184,8 @@ class App : Application() {
     companion object {
         /** Held while mDNS is advertised; released when the server stops (issue #14). */
         private const val MULTICAST_LOCK_TAG = "dconnect-mdns"
+
+        /** Let the process die before the scheduled relaunch of [restartProcess]. */
+        private const val RESTART_DELAY_MILLIS = 500L
     }
 }

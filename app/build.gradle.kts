@@ -64,6 +64,9 @@ dependencies {
     implementation(libs.compose.ui)
     implementation(libs.compose.material3)
     implementation(libs.activity.compose)
+    // viewModel() + ViewModel in Compose (issue #16: «Состояние — ViewModel +
+    // StateFlow, переживает поворот экрана»). Not in the Compose BOM.
+    implementation(libs.lifecycle.viewmodel.compose)
 
     implementation(libs.ktor.server.core)
     implementation(libs.ktor.server.cio)
