@@ -96,6 +96,9 @@ class MainViewModelTest {
                 nameConflictSource = MutableStateFlow(false),
                 restartApp = { restartCalls++ },
             )
+        // The periodic refresh is gated on screen visibility (review of PR #35):
+        // the screen pushes ON_START through MainScreen, the test does it here.
+        viewModel.startFileRefresh()
     }
 
     /**
@@ -230,6 +233,29 @@ class MainViewModelTest {
         }
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
         assertNull("no server → no «last activity» line", viewModel.lastActivitySeconds.value)
+    }
+
+    @Test
+    fun `the periodic refresh runs only while the screen is visible`() {
+        // Visible: the loop picks up a file saved after the last refresh.
+        val whileVisible = saveIncoming("visible.txt")
+        assertTrue(viewModel.files.value.any { it.id == whileVisible.id })
+
+        // Screen gone (ON_STOP): no disk work — a newly saved file stays unseen.
+        viewModel.stopFileRefresh()
+        val whileHidden =
+            repository.saveFile("background.txt", 4L, { "data".byteInputStream() }, FileStore.MAX_FILE_SIZE, "text/plain")
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))
+        assertTrue(
+            "no refresh may run with the screen stopped",
+            viewModel.files.value.none { it.id == whileHidden },
+        )
+
+        // Back (ON_START): the immediate refresh brings the missed file in.
+        viewModel.startFileRefresh()
+        awaitUntil(message = "the refresh resumes on ON_START") {
+            viewModel.files.value.any { it.id == whileHidden }
+        }
     }
 
     @Test

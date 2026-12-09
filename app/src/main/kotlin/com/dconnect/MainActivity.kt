@@ -5,8 +5,8 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -19,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -27,6 +28,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dconnect.server.ServerLifecycle
@@ -86,7 +89,13 @@ class MainActivity : ComponentActivity() {
                 // The factory wires the screen to the process-wide deps (App):
                 // `application as App` is the same cast MainActivity already
                 // uses for serverLifecycle — the manifest fixes `.App`.
-                MainScreen(factory = (application as App).mainViewModelFactory)
+                MainScreen(
+                    factory = (application as App).mainViewModelFactory,
+                    // Screen visibility for the file-list refresh (review of
+                    // PR #35): passed explicitly instead of a CompositionLocal
+                    // — this activity is the only host of the composable.
+                    lifecycle = lifecycle,
+                )
             }
         }
     }
@@ -121,11 +130,35 @@ class MainActivity : ComponentActivity() {
  * All state lives in [MainViewModel] (StateFlow) and is collected here, so a
  * rotation re-creates this composable with the same ViewModel and nothing on
  * screen resets (issue #16 criterion «Поворот экрана не сбрасывает состояние»).
+ *
+ * [lifecycle] gates the periodic file-list refresh: `ON_START` starts it,
+ * `ON_STOP` stops it — the ViewModel outlives the screen, so without the gate
+ * the 2 s loop would keep hitting `SharedPreferences` + `MediaStore` in the
+ * background (review of PR #35, blocker; the battery goal of issue #13).
  */
 @Composable
-fun MainScreen(factory: ViewModelProvider.Factory) {
+fun MainScreen(
+    factory: ViewModelProvider.Factory,
+    lifecycle: Lifecycle,
+) {
     val context = LocalContext.current
     val viewModel: MainViewModel = viewModel(factory = factory)
+
+    DisposableEffect(lifecycle) {
+        val observer =
+            LifecycleEventObserver { _, event ->
+                when (event) {
+                    Lifecycle.Event.ON_START -> viewModel.startFileRefresh()
+                    Lifecycle.Event.ON_STOP -> viewModel.stopFileRefresh()
+                    else -> Unit
+                }
+            }
+        lifecycle.addObserver(observer)
+        // The activity is already STARTED when this composable first runs, and
+        // LifecycleRegistry replays the current state to a new observer — the
+        // first refresh therefore starts right here, not at the next resume.
+        onDispose { lifecycle.removeObserver(observer) }
+    }
 
     val status by viewModel.status.collectAsState()
     val files by viewModel.files.collectAsState()

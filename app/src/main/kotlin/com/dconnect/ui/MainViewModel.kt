@@ -16,6 +16,7 @@ import com.dconnect.storage.FileRepository
 import com.dconnect.storage.FileStore
 import com.dconnect.storage.MimeTypes
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -80,17 +81,20 @@ class MainViewModel(
     /** Serializes list refreshes so two of them never publish out of order. */
     private val filesMutex = Mutex()
 
+    /**
+     * The periodic list refresh, running only while the screen is visible
+     * (issue #16 review, blocker). The ViewModel outlives the screen — it
+     * survives rotation and backgrounding — so an unconditional loop here
+     * would keep querying `SharedPreferences` + `MediaStore` every 2 s with
+     * the app closed, which is exactly the battery cost issue #13 exists to
+     * avoid. Started/stopped from `ON_START`/`ON_STOP` by [MainScreen].
+     */
+    private var filesRefreshJob: Job? = null
+
     init {
-        // FR-3.3: a file uploaded from the browser appears on the phone too.
-        // The page polls every 2 s (issue #6), so a refresh on the same period
-        // picks up every browser-side change while the screen is open; the
-        // first refresh runs immediately (no waiting for the first interval).
-        viewModelScope.launch {
-            while (isActive) {
-                refreshFiles()
-                delay(FILES_REFRESH_INTERVAL_MILLIS)
-            }
-        }
+        // One read for the first paint; the *periodic* refresh is gated on
+        // screen visibility — see [startFileRefresh].
+        refreshFiles()
         viewModelScope.launch {
             while (isActive) {
                 _lastActivitySeconds.value =
@@ -100,6 +104,29 @@ class MainViewModel(
                 delay(LAST_ACTIVITY_TICK_MILLIS)
             }
         }
+    }
+
+    /**
+     * Begin the 2 s list refresh (screen `ON_START`). The first refresh runs
+     * immediately, so returning to the app never shows a stale list; the
+     * guard keeps repeated `ON_START` deliveries from stacking loops.
+     */
+    fun startFileRefresh() {
+        if (filesRefreshJob?.isActive == true) return
+        filesRefreshJob =
+            viewModelScope.launch {
+                refreshFiles()
+                while (isActive) {
+                    delay(FILES_REFRESH_INTERVAL_MILLIS)
+                    refreshFiles()
+                }
+            }
+    }
+
+    /** Stop the periodic refresh (screen `ON_STOP`) — no disk work in the background. */
+    fun stopFileRefresh() {
+        filesRefreshJob?.cancel()
+        filesRefreshJob = null
     }
 
     /** [StatusCard] «Стоп» (spec #1: ● работает / [Стоп]). */
@@ -125,7 +152,10 @@ class MainViewModel(
                     try {
                         repository.stageOutgoing(uri, displayNameOf(uri))
                     } catch (e: Exception) {
-                        Log.w(TAG, "staging an outgoing file failed: ${e.javaClass.simpleName}")
+                        // No user-facing copy for picker failures in the MVP
+                        // screen (spec #1 shows none), but the log must say
+                        // *what* failed, not only the type (review of PR #35).
+                        Log.w(TAG, "staging an outgoing file failed: ${e.javaClass.simpleName}: ${e.message}")
                     }
                 }
             }

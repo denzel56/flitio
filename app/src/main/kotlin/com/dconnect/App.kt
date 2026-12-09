@@ -136,8 +136,14 @@ class App : Application() {
                 relaunch,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
+        // Two independent relaunch paths (review of #35, item 4): the delayed
+        // alarm survives this process dying; the direct startActivity below is
+        // the fallback when an aggressive battery saver (EMUI) drops alarms —
+        // it hands the intent to system_server *before* we exit. If both fire,
+        // the second is a no-op: same task, CLEAR_TASK.
         getSystemService(AlarmManager::class.java)
             .set(AlarmManager.RTC, System.currentTimeMillis() + RESTART_DELAY_MILLIS, pending)
+        runCatching { startActivity(relaunch) }
         exitProcess(0)
     }
 
