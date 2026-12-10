@@ -1,6 +1,6 @@
 /* File list of the phone: GET /files, download links GET /files/{id} and
    "delete from list" DELETE /files/{id} (hide only — the bytes stay in
-   Downloads/dconnect, FR-3b.4; this page never promises disk removal). */
+   Download/dconnect, FR-3b.4; this page never promises disk removal). */
 
 import { text } from './i18n.js';
 import { formatDateTime, formatSize } from './format.js';

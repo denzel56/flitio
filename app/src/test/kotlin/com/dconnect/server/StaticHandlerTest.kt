@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
+import io.ktor.client.request.head
 import io.ktor.client.request.header
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
@@ -56,6 +57,8 @@ class StaticHandlerTest {
         }
 
     private suspend fun HttpClient.getOk(path: String): HttpResponse = get(path) { header(HttpHeaders.Host, "localhost:17321") }
+
+    private suspend fun HttpClient.headOk(path: String): HttpResponse = head(path) { header(HttpHeaders.Host, "localhost:17321") }
 
     @Test
     fun `GET serves index html from assets`() =
@@ -150,5 +153,48 @@ class StaticHandlerTest {
             assertEquals(HttpStatusCode.Forbidden, response.status)
             assertEquals("forbidden_host", JSONObject(response.bodyAsText()).getString("error"))
             assertEquals("no-store", response.headers[HttpHeaders.CacheControl])
+        }
+
+    // ------------------------------------------------------------------ HEAD
+
+    @Test
+    fun `HEAD serves index headers without a body`() =
+        startServer {
+            val response = client.headOk("/")
+            assertEquals(HttpStatusCode.OK, response.status)
+            assertTrue(response.headers[HttpHeaders.ContentType].orEmpty().startsWith("text/html"))
+            assertEquals("no-store", response.headers[HttpHeaders.CacheControl])
+            // RFC 9110: HEAD mirrors GET headers (incl. the real Content-Length)
+            // with no body — the engine sends the original length, not zero.
+            assertTrue((response.headers[HttpHeaders.ContentLength]?.toLongOrNull() ?: 0L) > 0L)
+            assertEquals("", response.bodyAsText())
+        }
+
+    @Test
+    fun `HEAD root-relative page file carries its content type and no body`() =
+        startServer {
+            val response = client.headOk("/styles.css")
+            assertEquals(HttpStatusCode.OK, response.status)
+            assertTrue(response.headers[HttpHeaders.ContentType].orEmpty().startsWith("text/css"))
+            assertEquals("", response.bodyAsText())
+        }
+
+    @Test
+    fun `HEAD assets subtree carries headers without a body`() =
+        startServer {
+            val response = client.headOk("/assets/index.html")
+            assertEquals(HttpStatusCode.OK, response.status)
+            assertTrue(response.headers[HttpHeaders.ContentType].orEmpty().startsWith("text/html"))
+            assertEquals("no-store", response.headers[HttpHeaders.CacheControl])
+            assertEquals("", response.bodyAsText())
+        }
+
+    @Test
+    fun `HEAD unknown path returns 404 without a body`() =
+        startServer {
+            val response = client.headOk("/no-such-file.css")
+            assertEquals(HttpStatusCode.NotFound, response.status)
+            // The not_found JSON must not leak into a HEAD answer either.
+            assertEquals("", response.bodyAsText())
         }
 }

@@ -5,7 +5,7 @@
 #       → wrong-port Host 403 → cross-site Origin 403 / same-origin Origin 200
 #       → cross-site DELETE 403
 #       → upload → list → HEAD → download → sha256/diff → hide → gone from list
-#       → file still on disk in Downloads/dconnect → status → GET / page
+#       → file still on disk in Download/dconnect → status → GET / page
 #       → root-relative assets /styles.css + /js/app.js → Cache-Control: no-store.
 #
 # Requirements: adb in PATH (or ANDROID_HOME set), curl, sha256sum|shasum,
@@ -101,8 +101,23 @@ step "upload fixture (UTF-8 name)"
 TMP="$(mktemp -d)" || fail "mktemp"
 trap 'rm -rf "$TMP"' EXIT
 printf 'dconnect-smoke-%s\n' "$(date +%s)" > "$TMP/smoke.txt"
-resp="$(curl -fsS -F "file=@$TMP/smoke.txt;filename=smoke-测试-😀.txt" "$BASE/upload")" || fail "POST /upload"
-id="$(printf '%s' "$resp" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p')"
+# Windows/Git Bash: mingw curl reads non-ASCII -F arguments through the ANSI
+# codepage (测试/😀 arrived as '?' and the server sanitized them to '_'), and
+# MSYS does not rewrite @/tmp/... when ";filename=..." follows (curl exit 26).
+# The form line therefore goes through a curl config file — raw UTF-8 bytes,
+# no argv — with a path curl opens on this OS (cygpath -m on Git Bash, the
+# POSIX path unchanged on Linux, where cygpath is absent).
+fixture="$TMP/smoke.txt"
+if command -v cygpath >/dev/null 2>&1; then
+  fixture="$(cygpath -m "$TMP/smoke.txt")"
+fi
+printf 'form = "file=@%s;filename=smoke-测试-😀.txt"\n' "$fixture" > "$TMP/upload.cfg"
+resp="$(curl -fsS -K "$TMP/upload.cfg" "$BASE/upload")" || fail "POST /upload"
+# Pure string slicing instead of sed: GNU sed 4.9 with a UTF-8 locale
+# mis-backtracks over the emoji in this JSON response and captures across
+# quotes (verified on the owner's toolchain), while ${var#*/%%} is byte-safe.
+id="${resp#*\"id\":\"}"
+id="${id%%\"*}"
 [ -n "$id" ] || fail "no id in upload response: $resp"
 printf '%s' "$id" | grep -Eq '^[a-f0-9]{6,32}$' || fail "id does not match ^[a-f0-9]{6,32}$: $id"
 
@@ -141,9 +156,11 @@ printf '%s' "$files" | grep -qF "$id" && fail "hidden id still listed: $files"
 code="$(curl -s -o /dev/null -w '%{http_code}' "$BASE/files/$id")"
 [ "$code" = "404" ] || fail "hidden id GET expected 404 got $code"
 
-step "file still on disk in Downloads/dconnect (FR-3b.4)"
-disk="$("$ADB" shell ls /sdcard/Download/dconnect/ 2>/dev/null | tr -d '\r')"
-printf '%s' "$disk" | grep -qF "$id" || fail "file vanished from Downloads/dconnect after hide: $disk"
+step "file still on disk in Download/dconnect (FR-3b.4)"
+# The path is one quoted adb argument: MSYS would rewrite a bare /sdcard/...
+# argument to C:\Program Files\Git\sdcard\... on Windows.
+disk="$("$ADB" shell "ls /sdcard/Download/dconnect/" 2>/dev/null | tr -d '\r')"
+printf '%s' "$disk" | grep -qF "$id" || fail "file vanished from Download/dconnect after hide: $disk"
 
 step "GET / serves the placeholder page"
 headers="$(curl -fsSI "$BASE/")" || fail "GET /"

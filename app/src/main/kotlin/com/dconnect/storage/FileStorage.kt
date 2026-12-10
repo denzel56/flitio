@@ -5,7 +5,9 @@ import java.io.InputStream
 import java.io.OutputStream
 
 /**
- * Abstraction over the file store (production: MediaStore.Downloads/dconnect).
+ * Abstraction over the file store (production: MediaStore.Downloads with
+ * RELATIVE_PATH=Download/dconnect — the primary segment must be "Download",
+ * issue #34).
  *
  * Extracted so that the repository rules — "<id>__" disk names, "(1)" collisions,
  * 2 GiB limit, hide semantics, FR-3b.5 manual-delete filtering, IS_PENDING order —

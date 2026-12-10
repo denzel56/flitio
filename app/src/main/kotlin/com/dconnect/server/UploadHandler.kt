@@ -95,7 +95,7 @@ fun Routing.uploadHandler(
         }
 
         var fileItem: PartData.FileItem? = null
-        var multipart: MultiPartData? = null
+        val multipart: MultiPartData?
         val savedId: String
         try {
             // Ktor's own per-part cap (formFieldLimit, 50 MiB by default in 3.0.3 —
@@ -148,13 +148,29 @@ fun Routing.uploadHandler(
         } catch (e: CancellationException) {
             throw e
         } catch (e: FileStoreException) {
-            // The write stopped mid-body (413/507): let the rest of the request
-            // flow through the parser without touching the disk — otherwise the
-            // parser is left suspended on the unread body, the channel gets
-            // cancelled and the client may never see the error response.
-            multipart?.let { drainTrailingParts(it) }
+            // The response goes out FIRST (issue #34): with `Expect: 100-continue`
+            // the file body is still in flight when the store refuses the insert,
+            // and answering only after a full drain left the client staring at
+            // "HTTP 100" until its curl --max-time (8 s / 20 s on the device).
+            // Ktor CIO flushes response bytes as they are written
+            // (ByteReadChannel.copyTo → flush per chunk), so the error reaches
+            // the client immediately — UploadExpectContinueTest reads the 500
+            // without ever sending the file payload.
+            //
+            // The body is then cancelled instead of drained (PR #36 review):
+            // a drain would pull the rest of the upload through the parser, and
+            // it cannot be bounded with withTimeoutOrNull either — Ktor's
+            // MultipartPart.release() runs `runBlocking { body.discard() }`,
+            // which blocks the thread rather than suspending, so no timeout can
+            // interrupt it (verified in ktor-io: discard() only exits early once
+            // the channel is closed). Cancelling the part channel stops the
+            // parser and makes the disposal in `finally` return at once; the
+            // connection then closes on its own (client disconnect after the
+            // response, or the engine's idle timeout).
             val (error, data) = e.toUploadError(maxFileSize, availableBytes)
-            return@post call.respondApiError(error, data)
+            call.respondApiError(error, data)
+            fileItem?.provider()?.cancel(null)
+            return@post
         } catch (e: Exception) {
             // Malformed multipart, oversized form field or an unreadable body are
             // client-side problems → bad_request; anything else stays opaque.
@@ -356,7 +372,7 @@ private suspend fun ApplicationCall.respondUpload(
 internal class UploadNoSpaceException : IOException(null as String?)
 
 /**
- * Free bytes of the volume that holds `Downloads/dconnect/` (MediaStore.Downloads
+ * Free bytes of the volume that holds `Download/dconnect/` (MediaStore.Downloads
  * lives on the primary external volume — StatFs is per-volume, so any path on that
  * volume reports the same numbers).
  *

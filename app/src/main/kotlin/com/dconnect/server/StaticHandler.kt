@@ -2,12 +2,21 @@ package com.dconnect.server
 
 import android.content.Context
 import io.ktor.http.ContentType
+import io.ktor.http.Headers
+import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.OutgoingContent
 import io.ktor.http.withCharset
 import io.ktor.server.application.ApplicationCall
+import io.ktor.server.application.createRouteScopedPlugin
+import io.ktor.server.application.hooks.ResponseBodyReadyForSend
+import io.ktor.server.application.install
 import io.ktor.server.response.respondBytes
+import io.ktor.server.routing.Route
 import io.ktor.server.routing.Routing
+import io.ktor.server.routing.RoutingHandler
 import io.ktor.server.routing.get
+import io.ktor.server.routing.head
 import java.io.IOException
 
 /**
@@ -56,7 +65,10 @@ class StaticHandler(
  *  - `GET /<path>` serves root-relative page files: `index.html` references
  *    its css/js with relative paths (owner decision in PR #24 — the page must
  *    also render when opened straight from disk), so a page served at `/`
- *    requests `/styles.css` and `/js/app.js`.
+ *    requests `/styles.css` and `/js/app.js`;
+ *  - `HEAD` mirrors every GET route with headers only (RFC 9110) — Ktor's own
+ *    `static()` installs the same auto-HEAD; without it `HEAD /` answered 405
+ *    (found by `scripts/smoke-test.sh` during the issue #34 device check).
  *
  * The tailcard route cannot shadow the API: Ktor resolves overlaps by selector
  * quality — constant 1.0 > parameter 0.8 > tailcard 0.1 — so `/status`,
@@ -64,23 +76,68 @@ class StaticHandler(
  * (covered by StaticHandlerTest).
  */
 fun Routing.staticHandler(assets: StaticHandler) {
-    get("/") { respondIndex(call, assets) }
+    // One handler per path shape, shared by the GET and HEAD registrations so
+    // the two methods can never drift apart (autoHead answers the same bytes
+    // with the body stripped).
+    val serveIndex: RoutingHandler = { respondIndex(call, assets) }
 
-    get("/assets/{path...}") {
+    val serveAsset: RoutingHandler = {
         respondAsset(call, assets, call.parameters.getAll("path").orEmpty())
     }
 
-    get("/{path...}") {
+    // An empty tailcard can match `/` as well; the page answer must not
+    // depend on the quality race between the two registrations.
+    val serveRoot: RoutingHandler = {
         val segments = call.parameters.getAll("path").orEmpty()
-        // An empty tailcard can match `/` as well; the page answer must not
-        // depend on the quality race between the two registrations.
         if (segments.isEmpty()) {
             respondIndex(call, assets)
         } else {
             respondAsset(call, assets, segments)
         }
     }
+
+    get("/", serveIndex)
+    autoHead("/", serveIndex)
+
+    get("/assets/{path...}", serveAsset)
+    autoHead("/assets/{path...}", serveAsset)
+
+    get("/{path...}", serveRoot)
+    autoHead("/{path...}", serveRoot)
 }
+
+/**
+ * HEAD mirror of a GET route: same status, headers and `Content-Length`, no
+ * body (RFC 9110 §9.3.2). Ktor's `static()` builds this from
+ * `StaticContentAutoHead`; our custom routes get the equivalent scoped plugin.
+ */
+private fun Route.autoHead(
+    path: String,
+    body: RoutingHandler,
+): Route = head(path, body).also { it.install(DconnectStaticAutoHead) }
+
+/**
+ * Route-scoped auto-HEAD, a copy of Ktor's private `StaticContentAutoHead`:
+ * wraps the outgoing content into a headers-only twin right before the send,
+ * so success answers and `not_found` errors are both body-less under HEAD.
+ */
+private val DconnectStaticAutoHead =
+    createRouteScopedPlugin("dconnectStaticAutoHead") {
+        class HeadResponse(
+            private val original: OutgoingContent,
+        ) : OutgoingContent.NoContent() {
+            override val status: HttpStatusCode? get() = original.status
+            override val contentType: ContentType? get() = original.contentType
+            override val contentLength: Long? get() = original.contentLength
+            override val headers: Headers get() = original.headers
+        }
+
+        on(ResponseBodyReadyForSend) { call, content ->
+            check(call.request.local.method == HttpMethod.Head)
+            if (content is OutgoingContent.ReadChannelContent) content.readFrom().cancel(null)
+            if (content !is OutgoingContent.NoContent) transformBodyTo(HeadResponse(content))
+        }
+    }
 
 /** `GET /` answer: `index.html` bytes or `404 not_found`. */
 private suspend fun respondIndex(

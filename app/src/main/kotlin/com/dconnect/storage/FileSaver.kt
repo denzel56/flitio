@@ -8,7 +8,8 @@ import java.util.UUID
 
 /**
  * Save flows of [FileRepository] (issue #28 §4): an incoming upload into
- * `MediaStore.Downloads/dconnect/` and an outgoing copy into `cacheDir/outgoing/`.
+ * `MediaStore.Downloads` at `RELATIVE_PATH=Download/dconnect/` and an outgoing
+ * copy into `cacheDir/outgoing/`.
  *
  * Both allocate the id, allocate the display name (collision-free), stream the
  * bytes with the 2 GiB limit and record metadata — logic that does not belong
@@ -21,7 +22,7 @@ internal class FileSaver(
     private val metadata: MetadataStore,
 ) {
     /**
-     * Save a file to the device's Downloads/dconnect directory; returns the
+     * Save a file to the device's `Download/dconnect` directory; returns the
      * unique file id.
      *
      * @param contentLength declared size in bytes, or null when a streamed
