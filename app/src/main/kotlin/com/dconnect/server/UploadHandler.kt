@@ -95,7 +95,7 @@ fun Routing.uploadHandler(
         }
 
         var fileItem: PartData.FileItem? = null
-        var multipart: MultiPartData? = null
+        val multipart: MultiPartData?
         val savedId: String
         try {
             // Ktor's own per-part cap (formFieldLimit, 50 MiB by default in 3.0.3 —
@@ -157,14 +157,19 @@ fun Routing.uploadHandler(
             // the client immediately — UploadExpectContinueTest reads the 500
             // without ever sending the file payload.
             //
-            // The drain runs afterwards, best effort: it lets the rest of the
-            // request flow through the parser without touching the disk (413/507
-            // stopped mid-body). If it stalls anyway, the client's disconnect
-            // closes the body, the parser fails and the exception is swallowed —
-            // the response has already been delivered.
+            // The body is then cancelled instead of drained (PR #36 review):
+            // a drain would pull the rest of the upload through the parser, and
+            // it cannot be bounded with withTimeoutOrNull either — Ktor's
+            // MultipartPart.release() runs `runBlocking { body.discard() }`,
+            // which blocks the thread rather than suspending, so no timeout can
+            // interrupt it (verified in ktor-io: discard() only exits early once
+            // the channel is closed). Cancelling the part channel stops the
+            // parser and makes the disposal in `finally` return at once; the
+            // connection then closes on its own (client disconnect after the
+            // response, or the engine's idle timeout).
             val (error, data) = e.toUploadError(maxFileSize, availableBytes)
             call.respondApiError(error, data)
-            multipart?.let { drainTrailingParts(it) }
+            fileItem?.provider()?.cancel(null)
             return@post
         } catch (e: Exception) {
             // Malformed multipart, oversized form field or an unreadable body are
