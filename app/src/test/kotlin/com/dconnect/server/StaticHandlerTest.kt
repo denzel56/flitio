@@ -180,6 +180,16 @@ class StaticHandlerTest {
         }
 
     @Test
+    fun `HEAD assets subtree carries headers without a body`() =
+        startServer {
+            val response = client.headOk("/assets/index.html")
+            assertEquals(HttpStatusCode.OK, response.status)
+            assertTrue(response.headers[HttpHeaders.ContentType].orEmpty().startsWith("text/html"))
+            assertEquals("no-store", response.headers[HttpHeaders.CacheControl])
+            assertEquals("", response.bodyAsText())
+        }
+
+    @Test
     fun `HEAD unknown path returns 404 without a body`() =
         startServer {
             val response = client.headOk("/no-such-file.css")
