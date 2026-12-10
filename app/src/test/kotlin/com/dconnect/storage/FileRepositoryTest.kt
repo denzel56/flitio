@@ -334,7 +334,7 @@ class FileRepositoryTest {
 
         val uri = fileRepository.getFileUri(savedId)!!
         assertEquals("${savedId}__prefixed.txt", storage.displayName(uri))
-        assertEquals("Downloads/dconnect", storage.relativePath(uri))
+        assertEquals("Download/dconnect", storage.relativePath(uri))
     }
 
     @Test
@@ -386,7 +386,7 @@ class FileRepositoryTest {
             )
         val uri = fileRepository.getFileUri(savedId)!!
 
-        // The file is present in Downloads/dconnect…
+        // The file is present in Download/dconnect…
         assertTrue(fileRepository.getVisibleFiles().any { it.id == savedId })
 
         // …then the user deletes it in the file manager: the row is gone

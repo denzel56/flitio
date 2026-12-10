@@ -5,7 +5,7 @@
 #       → wrong-port Host 403 → cross-site Origin 403 / same-origin Origin 200
 #       → cross-site DELETE 403
 #       → upload → list → HEAD → download → sha256/diff → hide → gone from list
-#       → file still on disk in Downloads/dconnect → status → GET / page
+#       → file still on disk in Download/dconnect → status → GET / page
 #       → root-relative assets /styles.css + /js/app.js → Cache-Control: no-store.
 #
 # Requirements: adb in PATH (or ANDROID_HOME set), curl, sha256sum|shasum,
@@ -141,9 +141,9 @@ printf '%s' "$files" | grep -qF "$id" && fail "hidden id still listed: $files"
 code="$(curl -s -o /dev/null -w '%{http_code}' "$BASE/files/$id")"
 [ "$code" = "404" ] || fail "hidden id GET expected 404 got $code"
 
-step "file still on disk in Downloads/dconnect (FR-3b.4)"
+step "file still on disk in Download/dconnect (FR-3b.4)"
 disk="$("$ADB" shell ls /sdcard/Download/dconnect/ 2>/dev/null | tr -d '\r')"
-printf '%s' "$disk" | grep -qF "$id" || fail "file vanished from Downloads/dconnect after hide: $disk"
+printf '%s' "$disk" | grep -qF "$id" || fail "file vanished from Download/dconnect after hide: $disk"
 
 step "GET / serves the placeholder page"
 headers="$(curl -fsSI "$BASE/")" || fail "GET /"
