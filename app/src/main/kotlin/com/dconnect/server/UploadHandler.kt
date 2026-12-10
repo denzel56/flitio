@@ -148,13 +148,24 @@ fun Routing.uploadHandler(
         } catch (e: CancellationException) {
             throw e
         } catch (e: FileStoreException) {
-            // The write stopped mid-body (413/507): let the rest of the request
-            // flow through the parser without touching the disk — otherwise the
-            // parser is left suspended on the unread body, the channel gets
-            // cancelled and the client may never see the error response.
-            multipart?.let { drainTrailingParts(it) }
+            // The response goes out FIRST (issue #34): with `Expect: 100-continue`
+            // the file body is still in flight when the store refuses the insert,
+            // and answering only after a full drain left the client staring at
+            // "HTTP 100" until its curl --max-time (8 s / 20 s on the device).
+            // Ktor CIO flushes response bytes as they are written
+            // (ByteReadChannel.copyTo → flush per chunk), so the error reaches
+            // the client immediately — UploadExpectContinueTest reads the 500
+            // without ever sending the file payload.
+            //
+            // The drain runs afterwards, best effort: it lets the rest of the
+            // request flow through the parser without touching the disk (413/507
+            // stopped mid-body). If it stalls anyway, the client's disconnect
+            // closes the body, the parser fails and the exception is swallowed —
+            // the response has already been delivered.
             val (error, data) = e.toUploadError(maxFileSize, availableBytes)
-            return@post call.respondApiError(error, data)
+            call.respondApiError(error, data)
+            multipart?.let { drainTrailingParts(it) }
+            return@post
         } catch (e: Exception) {
             // Malformed multipart, oversized form field or an unreadable body are
             // client-side problems → bad_request; anything else stays opaque.
@@ -356,7 +367,7 @@ private suspend fun ApplicationCall.respondUpload(
 internal class UploadNoSpaceException : IOException(null as String?)
 
 /**
- * Free bytes of the volume that holds `Downloads/dconnect/` (MediaStore.Downloads
+ * Free bytes of the volume that holds `Download/dconnect/` (MediaStore.Downloads
  * lives on the primary external volume — StatFs is per-volume, so any path on that
  * volume reports the same numbers).
  *
