@@ -8,7 +8,7 @@ import java.io.InputStream
 import java.io.OutputStream
 
 /**
- * Production [FileStorage]: MediaStore.Downloads with RELATIVE_PATH=Download/dconnect.
+ * Production [FileStorage]: MediaStore.Downloads with RELATIVE_PATH=Download/flitio.
  * No storage permissions needed; no DATA column (deprecated and rejected on API 29+).
  */
 class MediaStoreFileStorage(
@@ -92,7 +92,7 @@ class MediaStoreFileStorage(
                     ids
                 }
         } catch (e: Exception) {
-            android.util.Log.w(TAG, "Failed to list Download/dconnect contents", e)
+            android.util.Log.w(TAG, "Failed to list Download/flitio contents", e)
             null
         }
 

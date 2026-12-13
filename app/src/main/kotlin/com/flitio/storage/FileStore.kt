@@ -3,17 +3,17 @@ package com.flitio.storage
 import java.io.InputStream
 
 /**
- * Spec #4: files live only in `Download/dconnect/` (`RELATIVE_PATH` of the
+ * Spec #4: files live only in `Download/flitio/` (`RELATIVE_PATH` of the
  * insert). The primary segment must be `Environment.DIRECTORY_DOWNLOADS`
  * ("Download") — MediaProvider validates it against the collection's allowed
  * directories and rejects "Downloads" with `IllegalArgumentException` on a real
  * device (issue #34). The user sees the localized "Downloads"/«Загрузки» in
  * the file manager; that is a display name, not the path.
  */
-internal const val DIRECTORY_RELATIVE_PATH = "Download/dconnect"
+internal const val DIRECTORY_RELATIVE_PATH = "Download/flitio"
 
-/** Existence-query pattern for that directory (`LIKE 'Download/dconnect%'`). */
-internal const val DIRECTORY_LIKE_PATTERN = "Download/dconnect%"
+/** Existence-query pattern for that directory (`LIKE 'Download/flitio%'`). */
+internal const val DIRECTORY_LIKE_PATTERN = "Download/flitio%"
 
 /** `mediaStoreId` of records with no store row (outgoing cache copies, legacy). */
 internal const val NO_MEDIA_STORE_ID = -1L
@@ -73,7 +73,7 @@ interface FileStore {
     fun hideFile(id: String): Boolean
 
     /**
-     * Stream a file into `Download/dconnect/`; returns the new id.
+     * Stream a file into `Download/flitio/`; returns the new id.
      * Throws [FileRepository.FileSaveException] (a [FileStoreException]) on failure.
      */
     fun saveFile(

@@ -372,7 +372,7 @@ private suspend fun ApplicationCall.respondUpload(
 internal class UploadNoSpaceException : IOException(null as String?)
 
 /**
- * Free bytes of the volume that holds `Download/dconnect/` (MediaStore.Downloads
+ * Free bytes of the volume that holds `Download/flitio/` (MediaStore.Downloads
  * lives on the primary external volume — StatFs is per-volume, so any path on that
  * volume reports the same numbers).
  *

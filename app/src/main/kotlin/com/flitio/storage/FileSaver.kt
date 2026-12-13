@@ -8,7 +8,7 @@ import java.util.UUID
 
 /**
  * Save flows of [FileRepository] (issue #28 §4): an incoming upload into
- * `MediaStore.Downloads` at `RELATIVE_PATH=Download/dconnect/` and an outgoing
+ * `MediaStore.Downloads` at `RELATIVE_PATH=Download/flitio/` and an outgoing
  * copy into `cacheDir/outgoing/`.
  *
  * Both allocate the id, allocate the display name (collision-free), stream the
@@ -22,7 +22,7 @@ internal class FileSaver(
     private val metadata: MetadataStore,
 ) {
     /**
-     * Save a file to the device's `Download/dconnect` directory; returns the
+     * Save a file to the device's `Download/flitio` directory; returns the
      * unique file id.
      *
      * @param contentLength declared size in bytes, or null when a streamed
