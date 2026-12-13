@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "com.dconnect"
+    namespace = "com.flitio"
     // compileSdk 37 (minor 2) — SDK установлен владельцем (PR #29): compose 1.13.x
     // требует compileSdk 37.1+ (checkDebugAarMetadata), базового 37.0 мало.
     // compileSdk ≥ targetSdk осознанно (owner, PR #29): API 37 доступен для
@@ -19,7 +19,7 @@ android {
     sourceSets["main"].kotlin.srcDir("src/main/kotlin")
 
     defaultConfig {
-        applicationId = "com.dconnect"
+        applicationId = "com.flitio"
         // Target device of the owner is Android 12 (API 31, spec #1 / issue #28 §1):
         // with a higher minSdk the app would not install there at all.
         minSdk = 31

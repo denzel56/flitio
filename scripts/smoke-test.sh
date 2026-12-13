@@ -16,7 +16,7 @@ set -uo pipefail
 PORT="${DCONNECT_PORT:-17321}"
 BASE="http://127.0.0.1:${PORT}"
 ADB="${ADB:-adb}"
-PKG="com.dconnect"
+PKG="com.flitio"
 
 if ! command -v "$ADB" >/dev/null 2>&1 && [ -n "${ANDROID_HOME:-}" ] && [ -x "$ANDROID_HOME/platform-tools/adb.exe" ]; then
   ADB="$ANDROID_HOME/platform-tools/adb.exe"
