@@ -13,8 +13,8 @@ import org.junit.Test
 class HostValidationTest {
     @Test
     fun `mdns names are allowed with and without port`() {
-        assertTrue(isAllowedHost("dconnect-ab12.local"))
-        assertTrue(isAllowedHost("dconnect-ab12.local:17321"))
+        assertTrue(isAllowedHost("flitio-ab12.local"))
+        assertTrue(isAllowedHost("flitio-ab12.local:17321"))
         assertTrue(isAllowedHost("DCONNECT-AB12.LOCAL"))
     }
 
@@ -47,7 +47,7 @@ class HostValidationTest {
     fun `public hosts are rejected`() {
         assertFalse(isAllowedHost("evil.com"))
         assertFalse(isAllowedHost("evil.com:17321"))
-        assertFalse(isAllowedHost("dconnect-ab12.local.evil.com"))
+        assertFalse(isAllowedHost("flitio-ab12.local.evil.com"))
         assertFalse(isAllowedHost("8.8.8.8:17321"))
         assertFalse(isAllowedHost("172.32.0.1"))
         assertFalse(isAllowedHost("attacker.notlocal"))
@@ -82,7 +82,7 @@ class HostValidationTest {
         assertTrue(isAllowedOrigin("http://localhost", "localhost"))
         assertTrue(isAllowedOrigin("http://localhost:17321", "localhost:17321"))
         assertTrue(isAllowedOrigin("http://192.168.1.42:17321", "192.168.1.42:17321"))
-        assertTrue(isAllowedOrigin("http://dconnect-ab12.local:17321", "dconnect-ab12.local:17321"))
+        assertTrue(isAllowedOrigin("http://flitio-ab12.local:17321", "flitio-ab12.local:17321"))
         assertTrue(isAllowedOrigin("http://[::1]:17321", "[::1]:17321"))
         assertTrue(isAllowedOrigin("HTTP://LOCALHOST:17321", "localhost:17321"))
     }

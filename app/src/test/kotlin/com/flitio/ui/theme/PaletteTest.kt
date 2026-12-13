@@ -11,7 +11,7 @@ import org.robolectric.RobolectricTestRunner
 
 /**
  * Issue #15: the phone app and the browser page must render the same
- * palette. `styles.css` holds the hexes for the page, [DconnectColors] the
+ * palette. `styles.css` holds the hexes for the page, [FlitioColors] the
  * same hexes for Compose (spec #1, "Дизайн": "Одинаковая палитра в
  * Compose-теме и в styles.css"). This test fails when either side changes
  * without the other.
@@ -32,16 +32,16 @@ class PaletteTest {
         val styles = css
         val expected =
             mapOf(
-                "--bg" to DconnectColors.Background,
-                "--surface" to DconnectColors.Surface,
-                "--surface-2" to DconnectColors.Surface2,
-                "--text" to DconnectColors.Text,
-                "--muted" to DconnectColors.Muted,
-                "--accent" to DconnectColors.Accent,
-                "--progress" to DconnectColors.Progress,
-                "--progress-light" to DconnectColors.ProgressLight,
-                "--error" to DconnectColors.Error,
-                "--border" to DconnectColors.Border,
+                "--bg" to FlitioColors.Background,
+                "--surface" to FlitioColors.Surface,
+                "--surface-2" to FlitioColors.Surface2,
+                "--text" to FlitioColors.Text,
+                "--muted" to FlitioColors.Muted,
+                "--accent" to FlitioColors.Accent,
+                "--progress" to FlitioColors.Progress,
+                "--progress-light" to FlitioColors.ProgressLight,
+                "--error" to FlitioColors.Error,
+                "--border" to FlitioColors.Border,
             )
 
         for ((variable, color) in expected) {
@@ -52,7 +52,7 @@ class PaletteTest {
             val hex = match!!.groupValues[1]
             val fromCss = Color(0xFF000000 or hex.toLong(16))
             assertEquals(
-                "$variable differs between styles.css and DconnectColors",
+                "$variable differs between styles.css and FlitioColors",
                 fromCss,
                 color,
             )

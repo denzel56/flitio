@@ -1,6 +1,6 @@
 <resources>
-    <string name="app_name">dconnect</string>
-    <string name="server_started">dconnect работает</string>
+    <string name="app_name">flitio</string>
+    <string name="server_started">flitio работает</string>
     <string name="notification_channel_name">Файловый сервер</string>
     <string name="notification_channel_description">Показывается, пока работает локальный файловый сервер</string>
     <string name="stop_server">Остановить</string>

@@ -5,7 +5,7 @@ package com.flitio.network
  * (issue #14): a single source instead of the former `List<String>`, so the
  * three consumers can never disagree.
  *
- * - [localName] — `dconnect-<id>.local` **only while the name is actually
+ * - [localName] — `flitio-<id>.local` **only while the name is actually
  *   advertised** (spec FR-1.2 / issue #14: `.local` before registration would
  *   be an address the user cannot open). `null` otherwise → the UI hides it and
  *   falls back to `IP:port` (FR-2.3).

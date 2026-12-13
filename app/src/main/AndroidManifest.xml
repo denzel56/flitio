@@ -18,7 +18,9 @@
         android:name=".App"
         android:allowBackup="false"
         android:label="@string/app_name"
-        android:theme="@style/Theme.Dconnect"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:theme="@style/Theme.Flitio"
         tools:targetApi="37">
         <activity
             android:name=".MainActivity"

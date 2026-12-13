@@ -18,7 +18,7 @@ import androidx.compose.ui.unit.sp
  * no default size (57/45/36/32/24/22/16/14/12/11) can leak into the UI
  * (issue #15: no font sizes hardcoded in `@Composable`, only the theme).
  */
-val DconnectTypography =
+val FlitioTypography =
     Typography(
         // Display: unused in the MVP, pinned to the top of the scale.
         displayLarge = scale(28, FontWeight.SemiBold),

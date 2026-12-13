@@ -138,23 +138,23 @@ internal fun AddressCard(
             }
             Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                DconnectButton(
+                FlitioButton(
                     text = stringResource(if (copied) R.string.address_copied else R.string.copy_address),
-                    style = DconnectButtonStyle.Accent,
+                    style = FlitioButtonStyle.Accent,
                     enabled = url != null,
                     onClick = {
-                        val address = url ?: return@DconnectButton
+                        val address = url ?: return@FlitioButton
                         // Clipboard has only the suspend setClipEntry (compose-ui
                         // 1.8+): text goes in as a ClipData converted to ClipEntry.
                         scope.launch { clipboard.setClipEntry(ClipData.newPlainText(null, address).toClipEntry()) }
                         copied = true
                     },
                 )
-                DconnectButton(
+                FlitioButton(
                     text = stringResource(R.string.open_in_browser),
                     enabled = url != null,
                     onClick = {
-                        val address = url ?: return@DconnectButton
+                        val address = url ?: return@FlitioButton
                         runCatching {
                             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(address)))
                         }
@@ -193,10 +193,10 @@ private fun ResetIdDialog(
             )
         },
         confirmButton = {
-            DconnectButton(text = stringResource(R.string.reset_id_confirm), onClick = onConfirm)
+            FlitioButton(text = stringResource(R.string.reset_id_confirm), onClick = onConfirm)
         },
         dismissButton = {
-            DconnectButton(text = stringResource(R.string.reset_id_cancel), onClick = onDismiss)
+            FlitioButton(text = stringResource(R.string.reset_id_cancel), onClick = onDismiss)
         },
     )
 }

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Issue #46: adaptive-icon background layer — average edge colour of the
+         owner's artwork (docs/design/flitio-icon-folder.png, generated with
+         build/icon-gen/IconGen.java). -->
+    <color name="ic_launcher_background">#1749C8</color>
+</resources>

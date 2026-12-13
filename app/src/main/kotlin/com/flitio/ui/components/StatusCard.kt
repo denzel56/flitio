@@ -73,8 +73,8 @@ internal fun StatusCard(
                 modifier = Modifier.weight(1f),
             )
             when (status) {
-                is ServerStatus.Running -> DconnectButton(text = stringResource(R.string.stop_server), onClick = onStop)
-                is ServerStatus.Error -> DconnectButton(text = stringResource(R.string.retry), onClick = onRetry)
+                is ServerStatus.Running -> FlitioButton(text = stringResource(R.string.stop_server), onClick = onStop)
+                is ServerStatus.Error -> FlitioButton(text = stringResource(R.string.retry), onClick = onRetry)
                 else -> Unit
             }
         }

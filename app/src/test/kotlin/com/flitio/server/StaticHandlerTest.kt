@@ -68,7 +68,7 @@ class StaticHandlerTest {
             assertTrue(response.headers[HttpHeaders.ContentType].orEmpty().startsWith("text/html"))
             assertEquals("no-store", response.headers[HttpHeaders.CacheControl])
             val body = response.bodyAsText()
-            assertTrue(body.contains("<title>dconnect</title>"))
+            assertTrue(body.contains("<title>flitio</title>"))
         }
 
     @Test
@@ -77,7 +77,7 @@ class StaticHandlerTest {
             val response = client.getOk("/assets/index.html")
             assertEquals(HttpStatusCode.OK, response.status)
             assertTrue(response.headers[HttpHeaders.ContentType].orEmpty().startsWith("text/html"))
-            assertTrue(response.bodyAsText().contains("<title>dconnect</title>"))
+            assertTrue(response.bodyAsText().contains("<title>flitio</title>"))
         }
 
     @Test

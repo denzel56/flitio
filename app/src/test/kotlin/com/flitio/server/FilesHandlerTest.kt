@@ -107,7 +107,7 @@ class FilesHandlerTest {
                             object : StatusProvider {
                                 override val port = 17321
                                 override val addresses =
-                                    Addresses(localName = "dconnect-test.local", ipv4 = "192.168.1.42", port = 17321)
+                                    Addresses(localName = "flitio-test.local", ipv4 = "192.168.1.42", port = 17321)
                                 override val serverStartedAtMillis = 1_000L
                                 override val lastActivityAtMillis = 2_000L
                             },
@@ -344,7 +344,7 @@ class FilesHandlerTest {
                 listOf(
                     "localhost:17321" to "http://localhost:17321",
                     "192.168.1.42:17321" to "http://192.168.1.42:17321",
-                    "dconnect-ab12.local:17321" to "http://dconnect-ab12.local:17321",
+                    "flitio-ab12.local:17321" to "http://flitio-ab12.local:17321",
                 )
             for ((host, origin) in cases) {
                 val response =
@@ -401,7 +401,7 @@ class FilesHandlerTest {
             // The advertised list is built from the Addresses model (issue #14):
             // the .local target first, the IP fallback second, never 0.0.0.0.
             assertEquals(2, addresses.length())
-            assertEquals("dconnect-test.local:17321", addresses.getString(0))
+            assertEquals("flitio-test.local:17321", addresses.getString(0))
             assertEquals("192.168.1.42:17321", addresses.getString(1))
             assertFalse(addresses.toString().contains("0.0.0.0"))
             assertEquals(1_000L, json.getLong("serverStartedAt"))
@@ -425,7 +425,7 @@ class FilesHandlerTest {
     @Test
     fun `requests with allowed Hosts pass validation`() =
         startServer {
-            for (host in listOf("dconnect-ab12.local:17321", "192.168.1.42:17321", "localhost:17321")) {
+            for (host in listOf("flitio-ab12.local:17321", "192.168.1.42:17321", "localhost:17321")) {
                 val response = client.get("/status") { header(HttpHeaders.Host, host) }
                 assertEquals("host=$host", HttpStatusCode.OK, response.status)
             }
@@ -437,7 +437,7 @@ class FilesHandlerTest {
             // The guard pins Host's port to BuildConfig.SERVER_PORT: an implied
             // :80 or a foreign port can never pair up with a matching Origin
             // (PR #23 iteration-2 review, item 2).
-            for (host in listOf("localhost", "192.168.1.42:9999", "dconnect-ab12.local:8080")) {
+            for (host in listOf("localhost", "192.168.1.42:9999", "flitio-ab12.local:8080")) {
                 val response = client.get("/status") { header(HttpHeaders.Host, host) }
                 assertEquals("host=$host", HttpStatusCode.Forbidden, response.status)
                 assertEquals("forbidden_host", JSONObject(response.bodyAsText()).getString("error"))

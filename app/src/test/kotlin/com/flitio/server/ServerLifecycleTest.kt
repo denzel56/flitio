@@ -12,7 +12,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 
 /** The one address value the fake control reports and its source starts with. */
-private val TEST_ADDRESSES = Addresses(localName = "dconnect-test.local", ipv4 = "192.168.1.10", port = 17321)
+private val TEST_ADDRESSES = Addresses(localName = "flitio-test.local", ipv4 = "192.168.1.10", port = 17321)
 
 /**
  * Issue #28 §2: `ServerLifecycle` is the single owner of start/stop, the
@@ -318,18 +318,18 @@ class ServerLifecycleTest {
 
         // mDNS registration (or a Wi-Fi change) updates the source — the UI must
         // see it through Running, not a start-time snapshot.
-        source.value = Addresses(localName = "dconnect-ab12.local", ipv4 = "192.168.1.10", port = 17321)
+        source.value = Addresses(localName = "flitio-ab12.local", ipv4 = "192.168.1.10", port = 17321)
         val updated =
             await(lifecycle) {
-                it is ServerStatus.Running && it.addresses.localName == "dconnect-ab12.local"
+                it is ServerStatus.Running && it.addresses.localName == "flitio-ab12.local"
             } as ServerStatus.Running
-        assertEquals("dconnect-ab12.local:17321", updated.addresses.localTarget)
+        assertEquals("flitio-ab12.local:17321", updated.addresses.localTarget)
 
         lifecycle.stop()
         await(lifecycle) { it is ServerStatus.Idle }
 
         // After the stop the watcher is cancelled — no zombie Running re-emits.
-        source.value = Addresses(localName = "dconnect-zz99.local", ipv4 = "", port = 17321)
+        source.value = Addresses(localName = "flitio-zz99.local", ipv4 = "", port = 17321)
         Thread.sleep(100)
         assertTrue(lifecycle.status.value is ServerStatus.Idle)
     }

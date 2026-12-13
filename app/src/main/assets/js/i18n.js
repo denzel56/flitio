@@ -10,7 +10,7 @@ export const language = preferredLanguage.toLowerCase().startsWith('ru') ? 'ru' 
 
 const TEXT = {
   ru: {
-    status_running: 'dconnect работает',
+    status_running: 'flitio работает',
     status_waiting: 'Ожидание телефона…',
     address_label: 'Адрес:',
     copy_address: 'Копировать',
@@ -42,7 +42,7 @@ const TEXT = {
     units: ['Б', 'КБ', 'МБ', 'ГБ', 'ТБ'],
   },
   en: {
-    status_running: 'dconnect is running',
+    status_running: 'flitio is running',
     status_waiting: 'Waiting for phone…',
     address_label: 'Address:',
     copy_address: 'Copy',

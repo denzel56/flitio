@@ -14,9 +14,9 @@ import androidx.compose.ui.unit.dp
  * Button fills of spec #1 («Дизайн»): `.btn` and `.btn-accent` of `styles.css`.
  *
  * Blue is reserved for the two actions the spec allows it for — download and
- * address copy — so every other button on the screen is [DconnectButtonStyle.Neutral].
+ * address copy — so every other button on the screen is [FlitioButtonStyle.Neutral].
  */
-internal enum class DconnectButtonStyle {
+internal enum class FlitioButtonStyle {
     Neutral,
     Accent,
 }
@@ -27,23 +27,23 @@ internal enum class DconnectButtonStyle {
  * Material's defaults (no palette value is invented for them).
  */
 @Composable
-internal fun DconnectButton(
+internal fun FlitioButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    style: DconnectButtonStyle = DconnectButtonStyle.Neutral,
+    style: FlitioButtonStyle = FlitioButtonStyle.Neutral,
     enabled: Boolean = true,
 ) {
     val colors =
         when (style) {
-            DconnectButtonStyle.Accent -> {
+            FlitioButtonStyle.Accent -> {
                 ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                 )
             }
 
-            DconnectButtonStyle.Neutral -> {
+            FlitioButtonStyle.Neutral -> {
                 ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.surface,
                     contentColor = MaterialTheme.colorScheme.onSurface,

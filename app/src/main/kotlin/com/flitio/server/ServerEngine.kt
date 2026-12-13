@@ -64,7 +64,7 @@ class ServerEngine(
                         factory = CIO,
                         port = BuildConfig.SERVER_PORT,
                         host = "0.0.0.0",
-                        module = { dconnectModule() },
+                        module = { flitioModule() },
                     ).start(wait = false)
                 server = started
                 // The bind is done by now (CIO completes the connectors before
@@ -92,7 +92,7 @@ class ServerEngine(
      * never refreshes the idle timer, while every accepted request (including
      * `GET /status`, FR-5.2) does.
      */
-    private fun Application.dconnectModule() {
+    private fun Application.flitioModule() {
         installNoStore()
         installRequestGuard()
         intercept(ApplicationCallPipeline.Plugins) {

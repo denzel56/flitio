@@ -112,7 +112,7 @@ class ServerServiceTest {
         service.onServerStatus(
             ServerStatus.Running(
                 port = 17321,
-                addresses = Addresses(localName = "dconnect-test.local", ipv4 = "192.168.1.10", port = 17321),
+                addresses = Addresses(localName = "flitio-test.local", ipv4 = "192.168.1.10", port = 17321),
             ),
         )
         service.onServerStatus(ServerStatus.Idle)

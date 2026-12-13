@@ -51,7 +51,7 @@ class App : Application() {
         NetworkMonitor(getSystemService(ConnectivityManager::class.java))
     }
 
-    /** A-record responder for `dconnect-<id>.local` (issue #14, variant B). */
+    /** A-record responder for `flitio-<id>.local` (issue #14, variant B). */
     private val mdnsResponder: MdnsResponder by lazy { MdnsResponder() }
 
     /**
@@ -116,7 +116,7 @@ class App : Application() {
     /**
      * «Сбросить ID» (issue #16): the id is already regenerated in [AppIdManager]
      * when this runs, so the process has to come back under the new
-     * `dconnect-<id>` name — exactly what the confirmation dialog promises.
+     * `flitio-<id>` name — exactly what the confirmation dialog promises.
      *
      * The relaunch intent is scheduled with [AlarmManager] *before* the
      * process exits: the system delivers it into the fresh process (a direct
@@ -167,7 +167,7 @@ class App : Application() {
         // AppIdManager is thread-safe, so losing the race is harmless — and the
         // id is re-read from it after every conflict regeneration (issue #14),
         // so no cached copy of the name can go stale here.
-        Thread({ appIdManager.hostName }, "dconnect-appid-warmup")
+        Thread({ appIdManager.hostName }, "flitio-appid-warmup")
             .apply { isDaemon = true }
             .start()
     }
@@ -189,7 +189,7 @@ class App : Application() {
 
     companion object {
         /** Held while mDNS is advertised; released when the server stops (issue #14). */
-        private const val MULTICAST_LOCK_TAG = "dconnect-mdns"
+        private const val MULTICAST_LOCK_TAG = "flitio-mdns"
 
         /** Let the process die before the scheduled relaunch of [restartProcess]. */
         private const val RESTART_DELAY_MILLIS = 500L

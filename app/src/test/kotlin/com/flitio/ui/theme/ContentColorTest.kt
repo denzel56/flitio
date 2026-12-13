@@ -19,31 +19,31 @@ import org.junit.Test
  * order Material3 uses internally.
  */
 class ContentColorTest {
-    private val scheme = DconnectColorScheme
+    private val scheme = FlitioColorScheme
 
     @Test
     fun `white and background surfaces resolve to dark text`() {
         // The device bug: this returned the error color (red text on white).
-        assertEquals(DconnectColors.Text, scheme.contentColorFor(DconnectColors.Surface))
-        assertEquals(DconnectColors.Text, scheme.contentColorFor(DconnectColors.Background))
+        assertEquals(FlitioColors.Text, scheme.contentColorFor(FlitioColors.Surface))
+        assertEquals(FlitioColors.Text, scheme.contentColorFor(FlitioColors.Background))
     }
 
     @Test
     fun `error colors resolve to white content like the page toast`() {
-        assertEquals(DconnectColors.Surface, scheme.contentColorFor(DconnectColors.Error))
+        assertEquals(FlitioColors.Surface, scheme.contentColorFor(FlitioColors.Error))
         // Same hex as `error`, so both branches must agree (see class KDoc).
-        assertEquals(DconnectColors.Surface, scheme.contentColorFor(DconnectColors.Accent))
-        assertEquals(DconnectColors.Surface, scheme.contentColorFor(DconnectColors.Progress))
+        assertEquals(FlitioColors.Surface, scheme.contentColorFor(FlitioColors.Accent))
+        assertEquals(FlitioColors.Surface, scheme.contentColorFor(FlitioColors.Progress))
     }
 
     @Test
     fun `recessed and container surfaces keep their intended content`() {
         // --surface-2: chips/inputs read as muted text (styles.css .chip).
-        assertEquals(DconnectColors.Muted, scheme.contentColorFor(DconnectColors.Surface2))
+        assertEquals(FlitioColors.Muted, scheme.contentColorFor(FlitioColors.Surface2))
         // Progress-light containers (the "done" chip) read as normal text.
-        assertEquals(DconnectColors.Text, scheme.contentColorFor(DconnectColors.ProgressLight))
+        assertEquals(FlitioColors.Text, scheme.contentColorFor(FlitioColors.ProgressLight))
         // The dark inverse surface (snackbar-style strips) reads white.
-        assertEquals(DconnectColors.Surface, scheme.contentColorFor(DconnectColors.Text))
+        assertEquals(FlitioColors.Surface, scheme.contentColorFor(FlitioColors.Text))
     }
 
     @Test
@@ -54,14 +54,14 @@ class ContentColorTest {
         // backgrounds of the design and are not part of the chain.
         val backgrounds =
             listOf(
-                DconnectColors.Background,
-                DconnectColors.Surface,
-                DconnectColors.Surface2,
-                DconnectColors.Text,
-                DconnectColors.Accent,
-                DconnectColors.Progress,
-                DconnectColors.ProgressLight,
-                DconnectColors.Error,
+                FlitioColors.Background,
+                FlitioColors.Surface,
+                FlitioColors.Surface2,
+                FlitioColors.Text,
+                FlitioColors.Accent,
+                FlitioColors.Progress,
+                FlitioColors.ProgressLight,
+                FlitioColors.Error,
             )
         for (color in backgrounds) {
             assertEquals(

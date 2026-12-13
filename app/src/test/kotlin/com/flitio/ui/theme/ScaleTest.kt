@@ -24,36 +24,36 @@ class ScaleTest {
     /** Every Typography slot by name — all 30 (base and `…Emphasized`). */
     private val typeSlots: Map<String, TextStyle> =
         mapOf(
-            "displayLarge" to DconnectTypography.displayLarge,
-            "displayMedium" to DconnectTypography.displayMedium,
-            "displaySmall" to DconnectTypography.displaySmall,
-            "headlineLarge" to DconnectTypography.headlineLarge,
-            "headlineMedium" to DconnectTypography.headlineMedium,
-            "headlineSmall" to DconnectTypography.headlineSmall,
-            "titleLarge" to DconnectTypography.titleLarge,
-            "titleMedium" to DconnectTypography.titleMedium,
-            "titleSmall" to DconnectTypography.titleSmall,
-            "bodyLarge" to DconnectTypography.bodyLarge,
-            "bodyMedium" to DconnectTypography.bodyMedium,
-            "bodySmall" to DconnectTypography.bodySmall,
-            "labelLarge" to DconnectTypography.labelLarge,
-            "labelMedium" to DconnectTypography.labelMedium,
-            "labelSmall" to DconnectTypography.labelSmall,
-            "displayLargeEmphasized" to DconnectTypography.displayLargeEmphasized,
-            "displayMediumEmphasized" to DconnectTypography.displayMediumEmphasized,
-            "displaySmallEmphasized" to DconnectTypography.displaySmallEmphasized,
-            "headlineLargeEmphasized" to DconnectTypography.headlineLargeEmphasized,
-            "headlineMediumEmphasized" to DconnectTypography.headlineMediumEmphasized,
-            "headlineSmallEmphasized" to DconnectTypography.headlineSmallEmphasized,
-            "titleLargeEmphasized" to DconnectTypography.titleLargeEmphasized,
-            "titleMediumEmphasized" to DconnectTypography.titleMediumEmphasized,
-            "titleSmallEmphasized" to DconnectTypography.titleSmallEmphasized,
-            "bodyLargeEmphasized" to DconnectTypography.bodyLargeEmphasized,
-            "bodyMediumEmphasized" to DconnectTypography.bodyMediumEmphasized,
-            "bodySmallEmphasized" to DconnectTypography.bodySmallEmphasized,
-            "labelLargeEmphasized" to DconnectTypography.labelLargeEmphasized,
-            "labelMediumEmphasized" to DconnectTypography.labelMediumEmphasized,
-            "labelSmallEmphasized" to DconnectTypography.labelSmallEmphasized,
+            "displayLarge" to FlitioTypography.displayLarge,
+            "displayMedium" to FlitioTypography.displayMedium,
+            "displaySmall" to FlitioTypography.displaySmall,
+            "headlineLarge" to FlitioTypography.headlineLarge,
+            "headlineMedium" to FlitioTypography.headlineMedium,
+            "headlineSmall" to FlitioTypography.headlineSmall,
+            "titleLarge" to FlitioTypography.titleLarge,
+            "titleMedium" to FlitioTypography.titleMedium,
+            "titleSmall" to FlitioTypography.titleSmall,
+            "bodyLarge" to FlitioTypography.bodyLarge,
+            "bodyMedium" to FlitioTypography.bodyMedium,
+            "bodySmall" to FlitioTypography.bodySmall,
+            "labelLarge" to FlitioTypography.labelLarge,
+            "labelMedium" to FlitioTypography.labelMedium,
+            "labelSmall" to FlitioTypography.labelSmall,
+            "displayLargeEmphasized" to FlitioTypography.displayLargeEmphasized,
+            "displayMediumEmphasized" to FlitioTypography.displayMediumEmphasized,
+            "displaySmallEmphasized" to FlitioTypography.displaySmallEmphasized,
+            "headlineLargeEmphasized" to FlitioTypography.headlineLargeEmphasized,
+            "headlineMediumEmphasized" to FlitioTypography.headlineMediumEmphasized,
+            "headlineSmallEmphasized" to FlitioTypography.headlineSmallEmphasized,
+            "titleLargeEmphasized" to FlitioTypography.titleLargeEmphasized,
+            "titleMediumEmphasized" to FlitioTypography.titleMediumEmphasized,
+            "titleSmallEmphasized" to FlitioTypography.titleSmallEmphasized,
+            "bodyLargeEmphasized" to FlitioTypography.bodyLargeEmphasized,
+            "bodyMediumEmphasized" to FlitioTypography.bodyMediumEmphasized,
+            "bodySmallEmphasized" to FlitioTypography.bodySmallEmphasized,
+            "labelLargeEmphasized" to FlitioTypography.labelLargeEmphasized,
+            "labelMediumEmphasized" to FlitioTypography.labelMediumEmphasized,
+            "labelSmallEmphasized" to FlitioTypography.labelSmallEmphasized,
         )
 
     @Test
@@ -80,21 +80,21 @@ class ScaleTest {
     @Test
     fun `heading is 600 and body is 400 like the css page`() {
         // styles.css: h1–h3 use font-weight 600, body and .meta use 400.
-        assertEquals(FontWeight.SemiBold, DconnectTypography.headlineMedium.fontWeight)
-        assertEquals(FontWeight.SemiBold, DconnectTypography.titleLarge.fontWeight)
-        assertEquals(FontWeight.Normal, DconnectTypography.bodyMedium.fontWeight)
-        assertEquals(FontWeight.Normal, DconnectTypography.labelLarge.fontWeight)
+        assertEquals(FontWeight.SemiBold, FlitioTypography.headlineMedium.fontWeight)
+        assertEquals(FontWeight.SemiBold, FlitioTypography.titleLarge.fontWeight)
+        assertEquals(FontWeight.Normal, FlitioTypography.bodyMedium.fontWeight)
+        assertEquals(FontWeight.Normal, FlitioTypography.labelLarge.fontWeight)
         // Emphasized variants are the only step up: same size, weight 600.
-        assertEquals(FontWeight.SemiBold, DconnectTypography.bodyMediumEmphasized.fontWeight)
+        assertEquals(FontWeight.SemiBold, FlitioTypography.bodyMediumEmphasized.fontWeight)
     }
 
     @Test
     fun `shape slots match the page radii 16 and 20 dp`() {
         // styles.css: .row/.btn/.chip/.pill = 16px, .card/#drop-zone = 20px.
-        assertEquals(RoundedCornerShape(16.dp), DconnectShapes.extraSmall)
-        assertEquals(RoundedCornerShape(16.dp), DconnectShapes.small)
-        assertEquals(RoundedCornerShape(16.dp), DconnectShapes.medium)
-        assertEquals(RoundedCornerShape(20.dp), DconnectShapes.large)
-        assertEquals(RoundedCornerShape(20.dp), DconnectShapes.extraLarge)
+        assertEquals(RoundedCornerShape(16.dp), FlitioShapes.extraSmall)
+        assertEquals(RoundedCornerShape(16.dp), FlitioShapes.small)
+        assertEquals(RoundedCornerShape(16.dp), FlitioShapes.medium)
+        assertEquals(RoundedCornerShape(20.dp), FlitioShapes.large)
+        assertEquals(RoundedCornerShape(20.dp), FlitioShapes.extraLarge)
     }
 }

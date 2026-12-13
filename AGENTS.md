@@ -1,10 +1,10 @@
-# AGENTS.md — dconnect
+# AGENTS.md — flitio
 
 Правила работы агентов в репозитории. Источник истины по продукту — спека **[#1](https://github.com/denzel56/dconnect/issues/1)** и `about-app.md`. Если код и документы расходятся, а спека молчит — **сначала спросить, потом делать**.
 
 ## Project Overview
 
-**dconnect** — Android-приложение для передачи файлов между телефоном и любым компьютером в одной локальной сети.
+**flitio** — Android-приложение для передачи файлов между телефоном и любым компьютером в одной локальной сети.
 
 - Телефон поднимает локальный HTTP-сервер → компьютер подключается через **обычный браузер**.
 - На компьютер **ничего не устанавливается** — это главный принцип продукта, не компромисс.
@@ -29,7 +29,7 @@
 | HTTP-сервер | **Ktor Server, движок CIO, ветка 3.x** |
 | targetSdk | **37** (compileSdk 37.2 — осознанно ≥ targetSdk, PR #29; minSdk 31) |
 | Порт | `17321`, константа в `BuildConfig.SERVER_PORT` |
-| mDNS | `NsdManager` (без сторонних библиотек), имя `dconnect-<id>` |
+| mDNS | `NsdManager` (без сторонних библиотек), имя `flitio-<id>` |
 | Хранилище | `MediaStore.Downloads` + `RELATIVE_PATH=Download/dconnect/`
 | JSON | `org.json` / строки. **Без kotlinx.serialization** |
 | Жизненный цикл | Foreground Service `dataSync` + idle-timer 10 мин |
@@ -93,7 +93,7 @@
 ## Архитектура (зафиксировано в спеке #1)
 
 ```
-app/src/main/kotlin/com/dconnect/
+app/src/main/kotlin/com/flitio/
 ├── server/     ServerEngine (Ktor CIO — только маршруты и плагины, работает
 │               через интерфейсы FileStore/StatusProvider/ServerControl),
 │               ServerService (FGS dataSync, только startForeground/stopSelf),
@@ -108,7 +108,7 @@ app/src/main/kotlin/com/dconnect/
 │               (ConnectivityManager → StateFlow WifiConnected/NoWifi, issue #14)
 ├── mdns/       MdnsAdvertiser (NsdManager-сервис + MulticastLock + имя при
 │               конфликте) и MdnsResponder (собственный mDNS-ответчик A-записей
-│               dconnect-<id>.local, UDP 5353) — issue #14 (спека #1, вариант B)
+│               flitio-<id>.local, UDP 5353) — issue #14 (спека #1, вариант B)
 └── ui/         MainActivity (в нём же MainScreen), theme/Theme.kt;
                 MainViewModel и components/ появятся в #15/#16
 

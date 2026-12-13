@@ -18,7 +18,7 @@ import com.flitio.R
  *
  * The server must survive the activity being minimized or the screen locked —
  * otherwise the browser tab on the PC loses its connection on Android 12+.
- * The service posts a persistent notification ("dconnect is running" + address
+ * The service posts a persistent notification ("flitio is running" + address
  * + a "Stop" action) and holds the FGS type `dataSync`.
  *
  * Since issue #28 §2 the service is *only* FGS bookkeeping: start/stop of the
@@ -150,7 +150,7 @@ open class ServerService : Service() {
     }
 }
 
-private const val CHANNEL_ID = "dconnect_server"
+private const val CHANNEL_ID = "flitio_server"
 private const val NOTIFICATION_ID = 1
 
 /**

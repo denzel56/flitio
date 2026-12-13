@@ -1,4 +1,4 @@
-# dconnect
+# flitio
 
 Android-приложение для передачи файлов между телефоном и любым компьютером в одной
 локальной сети: телефон поднимает локальный HTTP-сервер, на компьютере открывается
@@ -22,7 +22,7 @@ node --test "scripts/frontend/*.test.mjs"   # тесты фронтенда (Nod
 ## Структура
 
 ```
-app/src/main/kotlin/com/dconnect/   server/ storage/ network/ ui/
+app/src/main/kotlin/com/flitio/     server/ storage/ network/ ui/
 app/src/main/assets/                index.html, styles.css, js/*.js (без сборки)
 scripts/                            smoke-test.sh, frontend/*.test.mjs
 docs/                               история задач (docs/history/)
@@ -48,6 +48,16 @@ issue #28 §6.
 | Ktor | 3.6.2 | context7: последний стабильный 3.x (CHANGELOG 25.11.2026) |
 | desugar | 2.0.4 | нужен при `minSdk < 35` |
 | junit / robolectric / androidx.test | 4.13.2 / 4.18.1 / 1.5.0 | тестовый стек |
+
+## Смена бренда (issue #46)
+
+Приложение переименовано: **dconnect → flitio** (имя, иконка, `app_name`,
+страница браузера). mDNS-адрес теперь **`flitio-<id>.local`** — старые
+сохранённые вкладки ПК с `dconnect-<id>.local` больше не резолвятся:
+одноразовый разрыв, объявить в релиз-ноутах. `applicationId` изменён
+(`com.dconnect` → `com.flitio`, issue #51): установка «поверх» старой
+версии невозможна, старое приложение нужно удалить. Файлы в
+`Download/dconnect/` не тронуты (решение владельца — папка остаётся).
 
 ## Статус
 

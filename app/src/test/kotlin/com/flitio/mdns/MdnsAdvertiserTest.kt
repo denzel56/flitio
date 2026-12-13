@@ -146,7 +146,7 @@ class MdnsAdvertiserTest {
     /** The service info the advertiser is expected to have registered. */
     private fun expectedServiceInfo(id: String = appIdManager.idValue): NsdServiceInfo =
         NsdServiceInfo().apply {
-            serviceName = "dconnect-$id"
+            serviceName = "flitio-$id"
             serviceType = "_http._tcp"
             port = 17321
         }
@@ -155,12 +155,12 @@ class MdnsAdvertiserTest {
     fun `start with wifi advertises the hostname, registers the service and holds the lock`() {
         advertiser.start(17321)
 
-        assertEquals("dconnect-${appIdManager.idValue}.local", responder.advertisedName)
+        assertEquals("flitio-${appIdManager.idValue}.local", responder.advertisedName)
         assertEquals(wifiIp, responder.advertisedIp)
         assertTrue("MulticastLock must be held while advertising", multicastLock.isHeld)
 
         val addresses = advertiser.addresses.value
-        assertEquals("dconnect-${appIdManager.idValue}.local", addresses.localName)
+        assertEquals("flitio-${appIdManager.idValue}.local", addresses.localName)
         assertEquals(wifiIp, addresses.ipv4)
         assertEquals(17321, addresses.port)
         assertEquals("$wifiIp:17321", addresses.ipPort)
@@ -208,12 +208,12 @@ class MdnsAdvertiserTest {
 
         connectWifi(wifiIp)
 
-        assertEquals("dconnect-${appIdManager.idValue}.local", responder.advertisedName)
+        assertEquals("flitio-${appIdManager.idValue}.local", responder.advertisedName)
         assertNotNull(
             "the registration must be restored on Wi-Fi return",
             shadowOf(nsdManager).getRegistrationListener(expectedServiceInfo()),
         )
-        assertEquals("dconnect-${appIdManager.idValue}.local", advertiser.addresses.value.localName)
+        assertEquals("flitio-${appIdManager.idValue}.local", advertiser.addresses.value.localName)
     }
 
     @Test
@@ -242,12 +242,12 @@ class MdnsAdvertiserTest {
         val regeneratedId = appIdManager.idValue
         assertNotEquals("one regeneration is required", originalId, regeneratedId)
         assertTrue(advertiser.nameConflict.value)
-        assertEquals("dconnect-$regeneratedId.local", responder.advertisedName)
+        assertEquals("flitio-$regeneratedId.local", responder.advertisedName)
         assertNotNull(
             "the service must be registered under the new name",
             shadowOf(nsdManager).getRegistrationListener(expectedServiceInfo(regeneratedId)),
         )
-        assertEquals("dconnect-$regeneratedId.local", advertiser.addresses.value.localName)
+        assertEquals("flitio-$regeneratedId.local", advertiser.addresses.value.localName)
 
         // A second conflict must NOT regenerate again — no loop (issue #14).
         val secondListener = shadowOf(nsdManager).getRegistrationListener(expectedServiceInfo(regeneratedId))
@@ -267,7 +267,7 @@ class MdnsAdvertiserTest {
         // based on conflicts") — that renamed answer is FR-2.4's signal.
         val renamed =
             NsdServiceInfo().apply {
-                serviceName = "dconnect-$originalId (2)"
+                serviceName = "flitio-$originalId (2)"
                 serviceType = "_http._tcp"
                 port = 17321
             }
@@ -276,7 +276,7 @@ class MdnsAdvertiserTest {
         val regeneratedId = appIdManager.idValue
         assertNotEquals(originalId, regeneratedId)
         assertTrue(advertiser.nameConflict.value)
-        assertEquals("dconnect-$regeneratedId.local", responder.advertisedName)
+        assertEquals("flitio-$regeneratedId.local", responder.advertisedName)
         assertNotNull(
             "the service must be registered under the regenerated id",
             shadowOf(nsdManager).getRegistrationListener(expectedServiceInfo(regeneratedId)),

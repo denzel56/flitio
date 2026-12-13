@@ -9,7 +9,7 @@
 #       → root-relative assets /styles.css + /js/app.js → Cache-Control: no-store.
 #
 # Requirements: adb in PATH (or ANDROID_HOME set), curl, sha256sum|shasum,
-# a device/emulator with dconnect installed and unlocked.
+# a device/emulator with flitio installed and unlocked.
 # Exit 0 = all checks passed, 1 = failure (first failing check is printed).
 set -uo pipefail
 
@@ -61,28 +61,28 @@ for field in '"status"' '"device"' '"port"' '"addresses"' '"serverStartedAt"' '"
 done
 
 step "Host: evil.com -> 403 forbidden_host"
-code="$(curl -s -o /tmp/dconnect-host-body -w '%{http_code}' -H 'Host: evil.com' "$BASE/status")"
+code="$(curl -s -o /tmp/flitio-host-body -w '%{http_code}' -H 'Host: evil.com' "$BASE/status")"
 [ "$code" = "403" ] || fail "Host evil.com expected 403 got $code"
-grep -qF '"error":"forbidden_host"' /tmp/dconnect-host-body || fail "403 body is not forbidden_host JSON"
+grep -qF '"error":"forbidden_host"' /tmp/flitio-host-body || fail "403 body is not forbidden_host JSON"
 
-step "Host: dconnect-ab12.local:17321 -> 200"
-code="$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: dconnect-ab12.local:17321' "$BASE/status")"
-[ "$code" = "200" ] || fail "Host dconnect-ab12.local:17321 expected 200 got $code"
+step "Host: flitio-ab12.local:17321 -> 200"
+code="$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: flitio-ab12.local:17321' "$BASE/status")"
+[ "$code" = "200" ] || fail "Host flitio-ab12.local:17321 expected 200 got $code"
 
 step "Host: 192.168.1.42:17321 -> 200"
 code="$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: 192.168.1.42:17321' "$BASE/status")"
 [ "$code" = "200" ] || fail "Host 192.168.1.42:17321 expected 200 got $code"
 
 step "Host with missing/foreign port -> 403 forbidden_host"
-for bad_host in 'localhost' '127.0.0.1:9999' 'dconnect-ab12.local:8080'; do
+for bad_host in 'localhost' '127.0.0.1:9999' 'flitio-ab12.local:8080'; do
   code="$(curl -s -o /dev/null -w '%{http_code}' -H "Host: $bad_host" "$BASE/status")"
   [ "$code" = "403" ] || fail "Host $bad_host expected 403 got $code"
 done
 
 step "cross-site Origin -> 403 forbidden_origin"
-code="$(curl -s -o /tmp/dconnect-origin-body -w '%{http_code}' -H 'Origin: http://evil.com' "$BASE/status")"
+code="$(curl -s -o /tmp/flitio-origin-body -w '%{http_code}' -H 'Origin: http://evil.com' "$BASE/status")"
 [ "$code" = "403" ] || fail "cross-site Origin expected 403 got $code"
-grep -qF '"error":"forbidden_origin"' /tmp/dconnect-origin-body || fail "403 body is not forbidden_origin JSON"
+grep -qF '"error":"forbidden_origin"' /tmp/flitio-origin-body || fail "403 body is not forbidden_origin JSON"
 
 step "same-origin Origin -> 200"
 code="$(curl -s -o /dev/null -w '%{http_code}' -H "Origin: http://127.0.0.1:${PORT}" "$BASE/status")"
@@ -100,7 +100,7 @@ printf '%s' "$files" | grep -qF '"outgoing"' || fail "GET /files missing outgoin
 step "upload fixture (UTF-8 name)"
 TMP="$(mktemp -d)" || fail "mktemp"
 trap 'rm -rf "$TMP"' EXIT
-printf 'dconnect-smoke-%s\n' "$(date +%s)" > "$TMP/smoke.txt"
+printf 'flitio-smoke-%s\n' "$(date +%s)" > "$TMP/smoke.txt"
 # Windows/Git Bash: mingw curl reads non-ASCII -F arguments through the ANSI
 # codepage (测试/😀 arrived as '?' and the server sanitized them to '_'), and
 # MSYS does not rewrite @/tmp/... when ";filename=..." follows (curl exit 26).
@@ -166,7 +166,7 @@ step "GET / serves the placeholder page"
 headers="$(curl -fsSI "$BASE/")" || fail "GET /"
 printf '%s' "$headers" | grep -qi '^HTTP/.* 200' || fail "GET / status not 200: $headers"
 printf '%s' "$headers" | grep -qi '^content-type:.*text/html' || fail "GET / not text/html: $headers"
-curl -fsS "$BASE/" | grep -qi 'dconnect' || fail "GET / body has no dconnect marker"
+curl -fsS "$BASE/" | grep -qi 'flitio' || fail "GET / body has no flitio marker"
 
 step "GET /styles.css and /js/app.js (root-relative assets, PR #24)"
 headers="$(curl -fsSI "$BASE/styles.css")" || fail "GET /styles.css"
