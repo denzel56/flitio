@@ -1,4 +1,4 @@
-package com.dconnect.ui
+package com.flitio.ui
 
 import android.content.Context
 import android.content.Intent
@@ -8,13 +8,13 @@ import android.util.Log
 import androidx.core.content.FileProvider
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.dconnect.server.ServerLifecycle
-import com.dconnect.server.ServerStatus
-import com.dconnect.storage.AppIdManager
-import com.dconnect.storage.FileMetadata
-import com.dconnect.storage.FileRepository
-import com.dconnect.storage.FileStore
-import com.dconnect.storage.MimeTypes
+import com.flitio.server.ServerLifecycle
+import com.flitio.server.ServerStatus
+import com.flitio.storage.AppIdManager
+import com.flitio.storage.FileMetadata
+import com.flitio.storage.FileRepository
+import com.flitio.storage.FileStore
+import com.flitio.storage.MimeTypes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -38,7 +38,7 @@ import java.io.File
  * Sources, one per concern (no second copy of anything):
  * - server state → [ServerLifecycle.status] (`Idle / Starting / Running /
  *   Stopping / Error`), start/stop/retry through the same lifecycle;
- * - addresses → `ServerStatus.Running.addresses` (the live [com.dconnect.network.Addresses]
+ * - addresses → `ServerStatus.Running.addresses` (the live [com.flitio.network.Addresses]
  *   model of issue #14), so the card can never show a stale or stub address;
  * - files → [FileRepository] directly (no self-HTTP): the browser's uploads
  *   land in the same metadata store, so the list only needs a re-read;

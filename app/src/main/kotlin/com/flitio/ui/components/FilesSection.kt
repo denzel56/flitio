@@ -1,4 +1,4 @@
-package com.dconnect.ui.components
+package com.flitio.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -26,8 +26,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.dconnect.R
-import com.dconnect.storage.FileMetadata
+import com.flitio.R
+import com.flitio.storage.FileMetadata
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale

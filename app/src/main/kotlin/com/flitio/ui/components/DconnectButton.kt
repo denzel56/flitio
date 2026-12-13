@@ -1,4 +1,4 @@
-package com.dconnect.ui.components
+package com.flitio.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.PaddingValues

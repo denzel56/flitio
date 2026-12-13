@@ -1,6 +1,6 @@
-package com.dconnect.server
+package com.flitio.server
 
-import com.dconnect.storage.FileStore
+import com.flitio.storage.FileStore
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode

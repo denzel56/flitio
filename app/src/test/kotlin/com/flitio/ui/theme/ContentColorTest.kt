@@ -1,4 +1,4 @@
-package com.dconnect.ui.theme
+package com.flitio.ui.theme
 
 import androidx.compose.material3.contentColorFor
 import androidx.compose.ui.graphics.Color

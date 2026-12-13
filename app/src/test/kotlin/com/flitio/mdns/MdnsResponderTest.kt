@@ -1,4 +1,4 @@
-package com.dconnect.mdns
+package com.flitio.mdns
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals

@@ -1,4 +1,4 @@
-package com.dconnect
+package com.flitio
 
 import android.Manifest
 import android.content.pm.PackageManager
@@ -32,17 +32,17 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.dconnect.server.ServerLifecycle
-import com.dconnect.server.ServerService
-import com.dconnect.server.ServerStatus
-import com.dconnect.ui.MainViewModel
-import com.dconnect.ui.components.AddressCard
-import com.dconnect.ui.components.DconnectButton
-import com.dconnect.ui.components.EmptyFilesState
-import com.dconnect.ui.components.FileRow
-import com.dconnect.ui.components.FilesSectionTitle
-import com.dconnect.ui.components.StatusCard
-import com.dconnect.ui.theme.DconnectTheme
+import com.flitio.server.ServerLifecycle
+import com.flitio.server.ServerService
+import com.flitio.server.ServerStatus
+import com.flitio.ui.MainViewModel
+import com.flitio.ui.components.AddressCard
+import com.flitio.ui.components.DconnectButton
+import com.flitio.ui.components.EmptyFilesState
+import com.flitio.ui.components.FileRow
+import com.flitio.ui.components.FilesSectionTitle
+import com.flitio.ui.components.StatusCard
+import com.flitio.ui.theme.DconnectTheme
 
 class MainActivity : ComponentActivity() {
     /** The process-wide lifecycle (`App` owns it); cast matches the manifest `android:name=".App"`. */

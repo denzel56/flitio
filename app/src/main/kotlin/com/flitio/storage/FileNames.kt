@@ -1,4 +1,4 @@
-package com.dconnect.storage
+package com.flitio.storage
 
 /**
  * Filename sanitization and collision resolution (issue #28 §4) — extracted

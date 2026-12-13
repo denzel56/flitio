@@ -1,4 +1,4 @@
-package com.dconnect.storage
+package com.flitio.storage
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows

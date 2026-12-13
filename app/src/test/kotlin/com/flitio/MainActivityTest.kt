@@ -1,8 +1,8 @@
-package com.dconnect
+package com.flitio
 
 import android.os.Bundle
 import androidx.test.core.app.ApplicationProvider
-import com.dconnect.server.ServerService
+import com.flitio.server.ServerService
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Test

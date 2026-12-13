@@ -1,4 +1,4 @@
-package com.dconnect.mdns
+package com.flitio.mdns
 
 import android.util.Log
 import java.io.ByteArrayOutputStream

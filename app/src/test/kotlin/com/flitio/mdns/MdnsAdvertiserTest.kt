@@ -1,4 +1,4 @@
-package com.dconnect.mdns
+package com.flitio.mdns
 
 import android.content.Context
 import android.net.ConnectivityManager
@@ -7,9 +7,9 @@ import android.net.nsd.NsdServiceInfo
 import android.net.wifi.WifiManager
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
-import com.dconnect.network.NetworkMonitor
-import com.dconnect.network.WifiState
-import com.dconnect.storage.AppIdManager
+import com.flitio.network.NetworkMonitor
+import com.flitio.network.WifiState
+import com.flitio.storage.AppIdManager
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

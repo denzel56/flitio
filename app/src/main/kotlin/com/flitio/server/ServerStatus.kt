@@ -1,6 +1,6 @@
-package com.dconnect.server
+package com.flitio.server
 
-import com.dconnect.network.Addresses
+import com.flitio.network.Addresses
 
 /**
  * State machine of the HTTP server (spec #1, issue #28 §2 — the type #13 asked

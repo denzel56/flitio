@@ -1,10 +1,10 @@
-package com.dconnect.server
+package com.flitio.server
 
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import androidx.test.core.app.ApplicationProvider
-import com.dconnect.network.Addresses
+import com.flitio.network.Addresses
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull

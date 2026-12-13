@@ -1,6 +1,6 @@
-package com.dconnect.server
+package com.flitio.server
 
-import com.dconnect.network.Addresses
+import com.flitio.network.Addresses
 
 /**
  * Values behind `GET /status` (issue #28 §3): the handler depends on this

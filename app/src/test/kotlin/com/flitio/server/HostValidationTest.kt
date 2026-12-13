@@ -1,4 +1,4 @@
-package com.dconnect.server
+package com.flitio.server
 
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

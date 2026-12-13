@@ -1,4 +1,4 @@
-package com.dconnect.network
+package com.flitio.network
 
 /**
  * The one address model behind the UI, `GET /status` and the FGS notification

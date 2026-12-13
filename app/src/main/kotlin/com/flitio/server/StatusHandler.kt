@@ -1,8 +1,8 @@
-package com.dconnect.server
+package com.flitio.server
 
 import android.os.Build
-import com.dconnect.BuildConfig
-import com.dconnect.storage.FileStore
+import com.flitio.BuildConfig
+import com.flitio.storage.FileStore
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.routing.Routing
 import io.ktor.server.routing.get
@@ -21,7 +21,7 @@ import org.json.JSONObject
  * Timestamps are epoch millis (issue default). The file counts come from the
  * injected [FileStore] (issue #28 §3), port/addresses/timestamps from the
  * injected [StatusProvider] (the running engine) — `addresses[]` is built from
- * the live [com.dconnect.network.Addresses] model (issue #14): the `.local`
+ * the live [com.flitio.network.Addresses] model (issue #14): the `.local`
  * target only while mDNS advertises it, `IP:port` otherwise/always (FR-2.3),
  * never the bind address `0.0.0.0`.
  * `serverStartedAt`/`lastActivityAt` also feed the idle-timer of [ServerLifecycle].

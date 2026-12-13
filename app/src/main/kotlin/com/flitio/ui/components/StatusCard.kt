@@ -1,4 +1,4 @@
-package com.dconnect.ui.components
+package com.flitio.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -20,9 +20,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.dconnect.R
-import com.dconnect.server.ServerErrorCode
-import com.dconnect.server.ServerStatus
+import com.flitio.R
+import com.flitio.server.ServerErrorCode
+import com.flitio.server.ServerStatus
 
 /**
  * StatusCard of spec #1: «● работает / [Стоп]», plus the `Error` + «Повторить»

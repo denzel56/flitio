@@ -1,4 +1,4 @@
-package com.dconnect.storage
+package com.flitio.storage
 
 import android.content.ContentUris
 import android.content.Context

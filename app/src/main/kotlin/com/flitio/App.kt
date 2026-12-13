@@ -1,4 +1,4 @@
-package com.dconnect
+package com.flitio
 
 import android.app.AlarmManager
 import android.app.Application
@@ -10,16 +10,16 @@ import android.net.wifi.WifiManager
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.dconnect.mdns.MdnsAdvertiser
-import com.dconnect.mdns.MdnsResponder
-import com.dconnect.network.NetworkMonitor
-import com.dconnect.server.ServerEngine
-import com.dconnect.server.ServerLifecycle
-import com.dconnect.server.ServerStatus
-import com.dconnect.server.StaticHandler
-import com.dconnect.storage.AppIdManager
-import com.dconnect.storage.FileRepository
-import com.dconnect.ui.MainViewModel
+import com.flitio.mdns.MdnsAdvertiser
+import com.flitio.mdns.MdnsResponder
+import com.flitio.network.NetworkMonitor
+import com.flitio.server.ServerEngine
+import com.flitio.server.ServerLifecycle
+import com.flitio.server.ServerStatus
+import com.flitio.server.StaticHandler
+import com.flitio.storage.AppIdManager
+import com.flitio.storage.FileRepository
+import com.flitio.ui.MainViewModel
 import kotlin.system.exitProcess
 
 /**
@@ -174,7 +174,7 @@ class App : Application() {
 
     /**
      * The address shown in the FGS notification — built from the same
-     * [com.dconnect.network.Addresses] model as `GET /status` and the UI
+     * [com.flitio.network.Addresses] model as `GET /status` and the UI
      * (issue #14): the `.local` target only while mDNS advertises it, then
      * `IP:port`, and the host name as a last-resort label when no interface is
      * up (the notification is built before the server reaches `Running`, so it

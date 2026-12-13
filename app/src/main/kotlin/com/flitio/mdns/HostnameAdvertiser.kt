@@ -1,4 +1,4 @@
-package com.dconnect.mdns
+package com.flitio.mdns
 
 /**
  * Advertises the `.local` **host name** of the app on the LAN (issue #14).

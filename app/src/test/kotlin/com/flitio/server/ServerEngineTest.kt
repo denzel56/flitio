@@ -1,11 +1,11 @@
-package com.dconnect.server
+package com.flitio.server
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import com.dconnect.network.Addresses
-import com.dconnect.storage.AppIdManager
-import com.dconnect.storage.FakeFileStorage
-import com.dconnect.storage.FileRepository
+import com.flitio.network.Addresses
+import com.flitio.storage.AppIdManager
+import com.flitio.storage.FakeFileStorage
+import com.flitio.storage.FileRepository
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

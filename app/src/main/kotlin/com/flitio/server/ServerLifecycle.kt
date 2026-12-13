@@ -1,9 +1,9 @@
-package com.dconnect.server
+package com.flitio.server
 
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
-import com.dconnect.network.Addresses
+import com.flitio.network.Addresses
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job

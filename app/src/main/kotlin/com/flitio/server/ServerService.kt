@@ -1,4 +1,4 @@
-package com.dconnect.server
+package com.flitio.server
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -10,8 +10,8 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.drawable.Icon
 import android.os.IBinder
-import com.dconnect.App
-import com.dconnect.R
+import com.flitio.App
+import com.flitio.R
 
 /**
  * Foreground service hosting the HTTP server (issue #12, spec FR-5.1).
@@ -144,7 +144,7 @@ open class ServerService : Service() {
 
     companion object {
         /** Intent action for the notification's "Stop" button. */
-        const val ACTION_STOP = "com.dconnect.server.action.STOP"
+        const val ACTION_STOP = "com.flitio.server.action.STOP"
 
         fun startIntent(context: Context): Intent = Intent(context, ServerService::class.java)
     }

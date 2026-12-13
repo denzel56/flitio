@@ -1,4 +1,4 @@
-package com.dconnect.network
+package com.flitio.network
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

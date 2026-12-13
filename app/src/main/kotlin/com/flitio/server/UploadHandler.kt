@@ -1,10 +1,10 @@
-package com.dconnect.server
+package com.flitio.server
 
 import android.os.Environment
 import android.os.StatFs
 import android.util.Log
-import com.dconnect.storage.FileStore
-import com.dconnect.storage.FileStoreException
+import com.flitio.storage.FileStore
+import com.flitio.storage.FileStoreException
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode

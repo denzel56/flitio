@@ -1,8 +1,8 @@
-package com.dconnect.server
+package com.flitio.server
 
-import com.dconnect.BuildConfig
-import com.dconnect.network.Addresses
-import com.dconnect.storage.FileStore
+import com.flitio.BuildConfig
+import com.flitio.network.Addresses
+import com.flitio.storage.FileStore
 import io.ktor.http.HttpHeaders
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationCallPipeline

@@ -1,4 +1,4 @@
-package com.dconnect.storage
+package com.flitio.storage
 
 /**
  * Extension → MIME map used when saving (issue #28 §4): the type is stored in

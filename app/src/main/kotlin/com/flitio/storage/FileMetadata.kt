@@ -1,4 +1,4 @@
-package com.dconnect.storage
+package com.flitio.storage
 
 /**
  * Metadata of one file (spec #1, issue #28 §4).

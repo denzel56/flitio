@@ -1,4 +1,4 @@
-package com.dconnect.network
+package com.flitio.network
 
 import java.net.Inet4Address
 import java.net.InetAddress

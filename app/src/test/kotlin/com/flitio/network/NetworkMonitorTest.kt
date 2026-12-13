@@ -1,4 +1,4 @@
-package com.dconnect.network
+package com.flitio.network
 
 import android.content.Context
 import android.net.ConnectivityManager

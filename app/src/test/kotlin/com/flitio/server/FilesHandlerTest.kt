@@ -1,12 +1,12 @@
-package com.dconnect.server
+package com.flitio.server
 
 import android.content.Context
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
-import com.dconnect.network.Addresses
-import com.dconnect.storage.AppIdManager
-import com.dconnect.storage.FakeFileStorage
-import com.dconnect.storage.FileRepository
+import com.flitio.network.Addresses
+import com.flitio.storage.AppIdManager
+import com.flitio.storage.FakeFileStorage
+import com.flitio.storage.FileRepository
 import io.ktor.client.HttpClient
 import io.ktor.client.request.delete
 import io.ktor.client.request.get

@@ -1,4 +1,4 @@
-package com.dconnect.ui.components
+package com.flitio.ui.components
 
 import android.content.ClipData
 import android.content.Intent
@@ -31,8 +31,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.dconnect.R
-import com.dconnect.network.Addresses
+import com.flitio.R
+import com.flitio.network.Addresses
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 

@@ -1,6 +1,6 @@
-package com.dconnect.server
+package com.flitio.server
 
-import com.dconnect.BuildConfig
+import com.flitio.BuildConfig
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.server.application.Application

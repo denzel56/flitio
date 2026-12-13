@@ -1,4 +1,4 @@
-package com.dconnect.server
+package com.flitio.server
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider

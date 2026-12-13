@@ -1,16 +1,16 @@
-package com.dconnect.mdns
+package com.flitio.mdns
 
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.util.Log
-import com.dconnect.BuildConfig
-import com.dconnect.network.Addresses
-import com.dconnect.network.NetworkMonitor
-import com.dconnect.network.WifiState
-import com.dconnect.network.lanIpv4
-import com.dconnect.storage.AppIdManager
+import com.flitio.BuildConfig
+import com.flitio.network.Addresses
+import com.flitio.network.NetworkMonitor
+import com.flitio.network.WifiState
+import com.flitio.network.lanIpv4
+import com.flitio.storage.AppIdManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -36,7 +36,7 @@ import java.util.concurrent.Executor
  * socket bind or a router blocking multicast are all non-blocking.
  *
  * Lifecycle: [start] when the server reaches `Running` and [stop] when it
- * stops (wired by [com.dconnect.App] to `ServerLifecycle.status`); the
+ * stops (wired by [com.flitio.App] to `ServerLifecycle.status`); the
  * [WifiManager.MulticastLock] is acquired in [start] and **released in [stop]**
  * (issue #14 DoD), even for an idle-timer stop.
  *

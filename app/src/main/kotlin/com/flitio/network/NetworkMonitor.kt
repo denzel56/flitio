@@ -1,4 +1,4 @@
-package com.dconnect.network
+package com.flitio.network
 
 import android.net.ConnectivityManager
 import android.net.LinkProperties
@@ -26,7 +26,7 @@ sealed interface WifiState {
 
 /**
  * Turns `ConnectivityManager.NetworkCallback` events into [wifiState]
- * (issue #14). Registered for the process lifetime by [com.dconnect.App];
+ * (issue #14). Registered for the process lifetime by [com.flitio.App];
  * `MdnsAdvertiser` listens to it to register/re-register/deregister mDNS on
  * every Wi-Fi/IP change (FR-2.2).
  *

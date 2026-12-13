@@ -1,9 +1,9 @@
-package com.dconnect.ui.components
+package com.flitio.ui.components
 
-import com.dconnect.R
-import com.dconnect.network.Addresses
-import com.dconnect.server.ServerErrorCode
-import com.dconnect.server.ServerStatus
+import com.flitio.R
+import com.flitio.network.Addresses
+import com.flitio.server.ServerErrorCode
+import com.flitio.server.ServerStatus
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

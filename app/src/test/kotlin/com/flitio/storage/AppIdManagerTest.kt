@@ -1,4 +1,4 @@
-package com.dconnect.storage
+package com.flitio.storage
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider

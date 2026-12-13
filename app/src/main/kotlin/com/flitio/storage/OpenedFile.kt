@@ -1,4 +1,4 @@
-package com.dconnect.storage
+package com.flitio.storage
 
 /**
  * A resolvable download source: metadata + declared size + lazy stream opener

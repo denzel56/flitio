@@ -1,4 +1,4 @@
-package com.dconnect.storage
+package com.flitio.storage
 
 import android.content.ContentUris
 import android.net.Uri
@@ -13,7 +13,7 @@ import java.io.OutputStream
  * In-memory [FileStorage] for unit tests: no Robolectric shadow MediaStore involved.
  *
  * Rows use the same URI shape as production (content://media/external/downloads/<id>)
- * so [com.dconnect.storage.FileRepository.getFileUri] works unchanged. Supports the
+ * so [com.flitio.storage.FileRepository.getFileUri] works unchanged. Supports the
  * scenarios PR #21 review asked for:
  *  - [callLog] — ordered journal: "insert" → "write" → "markComplete" / "delete";
  *  - [deleteExternally] — simulates the user deleting the file in a file manager;
