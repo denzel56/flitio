@@ -15,7 +15,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 
 /**
- * Issue #12: the FGS notification must carry the localized "dconnect is
+ * Issue #12: the FGS notification must carry the localized "flitio is
  * running" title, the address passed in by the caller, and a working Stop
  * action; the channel must be registered with `IMPORTANCE_LOW`.
  */
@@ -34,7 +34,7 @@ class ServerServiceNotificationTest {
         val channel =
             context
                 .getSystemService(NotificationManager::class.java)
-                .getNotificationChannel("dconnect_server")
+                .getNotificationChannel("flitio_server")
         assertNotNull(channel)
         assertEquals(NotificationManager.IMPORTANCE_LOW, channel.importance)
         assertEquals(

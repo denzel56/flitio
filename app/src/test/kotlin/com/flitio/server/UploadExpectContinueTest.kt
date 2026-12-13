@@ -333,7 +333,7 @@ class UploadExpectContinueTest {
     }
 
     companion object {
-        private const val BOUNDARY = "dconnectExpectBoundary"
+        private const val BOUNDARY = "flitioExpectBoundary"
         private const val BODY_SIZE = 256 * 1024
         private const val CHUNK = 16 * 1024
 

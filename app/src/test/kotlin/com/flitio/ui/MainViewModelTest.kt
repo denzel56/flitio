@@ -27,7 +27,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import java.time.Duration
 
-private val TEST_ADDRESSES = Addresses(localName = "dconnect-test.local", ipv4 = "192.168.1.10", port = 17321)
+private val TEST_ADDRESSES = Addresses(localName = "flitio-test.local", ipv4 = "192.168.1.10", port = 17321)
 
 /**
  * Issue #16: the screen's state — the file list, `ACTION_VIEW` intents, the

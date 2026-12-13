@@ -5,7 +5,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 
 /**
- * Fixed light [ColorScheme] assembled from [DconnectColors] (issue #15).
+ * Fixed light [ColorScheme] assembled from [FlitioColors] (issue #15).
  *
  * - **Dynamic color (Material You) is off**: `dynamicLightColorScheme` would
  *   replace the palette with wallpaper-derived colors on Android 12+ and the
@@ -16,38 +16,38 @@ import androidx.compose.runtime.Composable
  *   `primary`, the pink `errorContainer`, …) can appear anywhere in the UI.
  * - No elevation tint is used in the design: spec #1 wants thin borders
  *   instead of shadows (the components of #16 outline surfaces with
- *   [DconnectColors.Border]).
+ *   [FlitioColors.Border]).
  *
  * Internal (not private) so unit tests can assert the `contentColorFor`
  * invariants — see `ContentColorTest`.
  */
-internal val DconnectColorScheme =
+internal val FlitioColorScheme =
     lightColorScheme(
-        primary = DconnectColors.Accent,
-        onPrimary = DconnectColors.Surface,
-        primaryContainer = DconnectColors.Accent,
-        onPrimaryContainer = DconnectColors.Surface,
-        inversePrimary = DconnectColors.Accent,
-        secondary = DconnectColors.Progress,
-        onSecondary = DconnectColors.Surface,
-        secondaryContainer = DconnectColors.ProgressLight,
-        onSecondaryContainer = DconnectColors.Text,
+        primary = FlitioColors.Accent,
+        onPrimary = FlitioColors.Surface,
+        primaryContainer = FlitioColors.Accent,
+        onPrimaryContainer = FlitioColors.Surface,
+        inversePrimary = FlitioColors.Accent,
+        secondary = FlitioColors.Progress,
+        onSecondary = FlitioColors.Surface,
+        secondaryContainer = FlitioColors.ProgressLight,
+        onSecondaryContainer = FlitioColors.Text,
         // Spec #1 defines no third hue: the green family mirrors `secondary`
         // so the default terracotta `tertiary` cannot leak into the UI.
-        tertiary = DconnectColors.Progress,
-        onTertiary = DconnectColors.Surface,
-        tertiaryContainer = DconnectColors.ProgressLight,
-        onTertiaryContainer = DconnectColors.Text,
-        background = DconnectColors.Background,
-        onBackground = DconnectColors.Text,
-        surface = DconnectColors.Surface,
-        onSurface = DconnectColors.Text,
-        surfaceVariant = DconnectColors.Surface2,
-        onSurfaceVariant = DconnectColors.Muted,
+        tertiary = FlitioColors.Progress,
+        onTertiary = FlitioColors.Surface,
+        tertiaryContainer = FlitioColors.ProgressLight,
+        onTertiaryContainer = FlitioColors.Text,
+        background = FlitioColors.Background,
+        onBackground = FlitioColors.Text,
+        surface = FlitioColors.Surface,
+        onSurface = FlitioColors.Text,
+        surfaceVariant = FlitioColors.Surface2,
+        onSurfaceVariant = FlitioColors.Muted,
         // Inverse surface = the dark text color: snackbar-style dark strips
         // stay on the palette instead of introducing a new dark surface.
-        inverseSurface = DconnectColors.Text,
-        inverseOnSurface = DconnectColors.Surface,
+        inverseSurface = FlitioColors.Text,
+        inverseOnSurface = FlitioColors.Surface,
         // Solid error keeps the error family unambiguous for contentColorFor
         // (found on the device, PR #33): with a *white* errorContainer,
         // contentColorFor(#FFFFFF) matched errorContainer before surface and
@@ -55,38 +55,38 @@ internal val DconnectColorScheme =
         // now always resolve to white content and white keys to dark content,
         // whatever order the chain uses. The page puts error *text* on white
         // surfaces via an explicit color, not via errorContainer.
-        error = DconnectColors.Error,
-        onError = DconnectColors.Surface,
-        errorContainer = DconnectColors.Error,
-        onErrorContainer = DconnectColors.Surface,
+        error = FlitioColors.Error,
+        onError = FlitioColors.Surface,
+        errorContainer = FlitioColors.Error,
+        onErrorContainer = FlitioColors.Surface,
         // One border color for both outline roles — CSS `--border`.
-        outline = DconnectColors.Border,
-        outlineVariant = DconnectColors.Border,
+        outline = FlitioColors.Border,
+        outlineVariant = FlitioColors.Border,
         // Modal scrim: the dark palette neutral instead of pure black.
-        scrim = DconnectColors.Text,
+        scrim = FlitioColors.Text,
         // Surface containers: cards and rows are white on the app background,
         // the higher containers are the `--surface-2` chip/input color.
-        surfaceBright = DconnectColors.Surface,
-        surfaceDim = DconnectColors.Background,
-        surfaceContainerLowest = DconnectColors.Surface,
-        surfaceContainerLow = DconnectColors.Surface,
-        surfaceContainer = DconnectColors.Surface,
-        surfaceContainerHigh = DconnectColors.Surface2,
-        surfaceContainerHighest = DconnectColors.Surface2,
+        surfaceBright = FlitioColors.Surface,
+        surfaceDim = FlitioColors.Background,
+        surfaceContainerLowest = FlitioColors.Surface,
+        surfaceContainerLow = FlitioColors.Surface,
+        surfaceContainer = FlitioColors.Surface,
+        surfaceContainerHigh = FlitioColors.Surface2,
+        surfaceContainerHighest = FlitioColors.Surface2,
         // Fixed (theme-independent) accents: the palette has no separate
         // light variants, so the family colors are reused.
-        primaryFixed = DconnectColors.Accent,
-        primaryFixedDim = DconnectColors.Accent,
-        onPrimaryFixed = DconnectColors.Surface,
-        onPrimaryFixedVariant = DconnectColors.Surface,
-        secondaryFixed = DconnectColors.ProgressLight,
-        secondaryFixedDim = DconnectColors.ProgressLight,
-        onSecondaryFixed = DconnectColors.Text,
-        onSecondaryFixedVariant = DconnectColors.Text,
-        tertiaryFixed = DconnectColors.ProgressLight,
-        tertiaryFixedDim = DconnectColors.ProgressLight,
-        onTertiaryFixed = DconnectColors.Text,
-        onTertiaryFixedVariant = DconnectColors.Text,
+        primaryFixed = FlitioColors.Accent,
+        primaryFixedDim = FlitioColors.Accent,
+        onPrimaryFixed = FlitioColors.Surface,
+        onPrimaryFixedVariant = FlitioColors.Surface,
+        secondaryFixed = FlitioColors.ProgressLight,
+        secondaryFixedDim = FlitioColors.ProgressLight,
+        onSecondaryFixed = FlitioColors.Text,
+        onSecondaryFixedVariant = FlitioColors.Text,
+        tertiaryFixed = FlitioColors.ProgressLight,
+        tertiaryFixedDim = FlitioColors.ProgressLight,
+        onTertiaryFixed = FlitioColors.Text,
+        onTertiaryFixedVariant = FlitioColors.Text,
     )
 
 /**
@@ -96,11 +96,11 @@ internal val DconnectColorScheme =
  * nothing is hardcoded in `@Composable`.
  */
 @Composable
-fun DconnectTheme(content: @Composable () -> Unit) {
+fun FlitioTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = DconnectColorScheme,
-        typography = DconnectTypography,
-        shapes = DconnectShapes,
+        colorScheme = FlitioColorScheme,
+        typography = FlitioTypography,
+        shapes = FlitioShapes,
         content = content,
     )
 }

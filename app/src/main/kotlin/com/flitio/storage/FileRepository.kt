@@ -13,7 +13,7 @@ import java.io.InputStream
  * [MetadataStore] (records), [FileNames] (names), [MimeTypes], [StreamCopy];
  * the data types ([FileMetadata], [OpenedFile]) are top-level since PR #29
  * review so `server/` never imports this class.
- * Invariants (spec #1): files in `Download/dconnect/` as `<id>__<sanitized-name>`;
+ * Invariants (spec #1): files in `Download/flitio/` as `<id>__<sanitized-name>`;
  * `DELETE` only hides; the disk path never comes from a raw user name.
  */
 class FileRepository(
@@ -45,7 +45,7 @@ class FileRepository(
 
     private val saver = FileSaver(context, storage, metadata)
 
-    /** Stream a file into `Download/dconnect/` — rules in [FileSaver.saveFile]. */
+    /** Stream a file into `Download/flitio/` — rules in [FileSaver.saveFile]. */
     override fun saveFile(
         fileName: String,
         contentLength: Long?,

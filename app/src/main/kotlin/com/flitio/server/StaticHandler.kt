@@ -114,15 +114,15 @@ fun Routing.staticHandler(assets: StaticHandler) {
 private fun Route.autoHead(
     path: String,
     body: RoutingHandler,
-): Route = head(path, body).also { it.install(DconnectStaticAutoHead) }
+): Route = head(path, body).also { it.install(FlitioStaticAutoHead) }
 
 /**
  * Route-scoped auto-HEAD, a copy of Ktor's private `StaticContentAutoHead`:
  * wraps the outgoing content into a headers-only twin right before the send,
  * so success answers and `not_found` errors are both body-less under HEAD.
  */
-private val DconnectStaticAutoHead =
-    createRouteScopedPlugin("dconnectStaticAutoHead") {
+private val FlitioStaticAutoHead =
+    createRouteScopedPlugin("flitioStaticAutoHead") {
         class HeadResponse(
             private val original: OutgoingContent,
         ) : OutgoingContent.NoContent() {

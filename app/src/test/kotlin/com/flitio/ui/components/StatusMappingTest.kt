@@ -8,7 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /** Any address will do — the mapping never looks at it. */
-private val TEST_ADDRESSES = Addresses(localName = "dconnect-test.local", ipv4 = "192.168.1.10", port = 17321)
+private val TEST_ADDRESSES = Addresses(localName = "flitio-test.local", ipv4 = "192.168.1.10", port = 17321)
 
 /**
  * Issue #16: the StatusCard maps states and start failures to `strings.xml`

@@ -600,6 +600,6 @@ class UploadHandlerTest {
         }
 
     companion object {
-        private const val BOUNDARY = "dconnectTestBoundary"
+        private const val BOUNDARY = "flitioTestBoundary"
     }
 }

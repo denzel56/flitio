@@ -85,7 +85,7 @@ class ServerLifecycle(
 
     private val executor: ScheduledExecutorService =
         Executors.newSingleThreadScheduledExecutor { runnable ->
-            Thread(runnable, "dconnect-lifecycle").apply { isDaemon = true }
+            Thread(runnable, "flitio-lifecycle").apply { isDaemon = true }
         }
 
     /** The bound server; only touched on [executor]. */

@@ -83,8 +83,8 @@ class AppIdManager(
     fun resetId(): String = generateNewId()
 
     /**
-     * Returns the host name: dconnect-<id>.local
+     * Returns the host name: flitio-<id>.local
      */
     val hostName: String
-        get() = "dconnect-$idValue.local"
+        get() = "flitio-$idValue.local"
 }

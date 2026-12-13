@@ -22,11 +22,11 @@ import java.util.concurrent.Executor
  * [Addresses] model that `GET /status`, the UI and the FGS notification read.
  *
  * Two mechanisms, both required (issue #14, variant B):
- * - **[NsdManager]** registers the DNS-SD service `dconnect-<id>._http._tcp`
+ * - **[NsdManager]** registers the DNS-SD service `flitio-<id>._http._tcp`
  *   (spec FR-2.1) and detects name conflicts (FR-2.4 → one
  *   [AppIdManager.resetId], never a re-registration loop);
  * - **[HostnameAdvertiser]** (the [MdnsResponder] in production) answers the
- *   A query for `dconnect-<id>.local` — a *service* registration alone does
+ *   A query for `flitio-<id>.local` — a *service* registration alone does
  *   not make the host name resolvable in a browser (see [HostnameAdvertiser]).
  *
  * The `.local` name is exposed in [addresses] (`localName`) only while that
@@ -205,7 +205,7 @@ class MdnsAdvertiser(
         publishAddresses()
     }
 
-    /** Runs on [lock]. FR-2.1: `_http._tcp` named `dconnect-<id>`. */
+    /** Runs on [lock]. FR-2.1: `_http._tcp` named `flitio-<id>`. */
     private fun register(ip: String) {
         phase = Phase.REGISTERING
         registeredIp = ip
@@ -328,10 +328,10 @@ class MdnsAdvertiser(
             }
         }
 
-    /** `dconnect-<id>.local` — one source: [AppIdManager] (re-read after a conflict). */
+    /** `flitio-<id>.local` — one source: [AppIdManager] (re-read after a conflict). */
     private fun hostName(): String = idManager.hostName
 
-    /** `dconnect-<id>` — the service name is the host name without `.local` (FR-2.1). */
+    /** `flitio-<id>` — the service name is the host name without `.local` (FR-2.1). */
     private fun serviceInfo(): NsdServiceInfo =
         NsdServiceInfo().apply {
             serviceName = hostName().removeSuffix(".local")

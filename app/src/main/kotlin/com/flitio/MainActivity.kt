@@ -37,12 +37,12 @@ import com.flitio.server.ServerService
 import com.flitio.server.ServerStatus
 import com.flitio.ui.MainViewModel
 import com.flitio.ui.components.AddressCard
-import com.flitio.ui.components.DconnectButton
+import com.flitio.ui.components.FlitioButton
 import com.flitio.ui.components.EmptyFilesState
 import com.flitio.ui.components.FileRow
 import com.flitio.ui.components.FilesSectionTitle
 import com.flitio.ui.components.StatusCard
-import com.flitio.ui.theme.DconnectTheme
+import com.flitio.ui.theme.FlitioTheme
 
 class MainActivity : ComponentActivity() {
     /** The process-wide lifecycle (`App` owns it); cast matches the manifest `android:name=".App"`. */
@@ -85,7 +85,7 @@ class MainActivity : ComponentActivity() {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         setContent {
-            DconnectTheme {
+            FlitioTheme {
                 // The factory wires the screen to the process-wide deps (App):
                 // `application as App` is the same cast MainActivity already
                 // uses for serverLifecycle — the manifest fixes `.App`.
@@ -207,7 +207,7 @@ fun MainScreen(
             }
             item(key = "network-warning") { NetworkWarning() }
             item(key = "add-file") {
-                DconnectButton(
+                FlitioButton(
                     text = stringResource(R.string.add_file),
                     onClick = { addFilesLauncher.launch(arrayOf("*/*")) },
                     modifier = Modifier.fillMaxWidth(),

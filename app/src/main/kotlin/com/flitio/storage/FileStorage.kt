@@ -6,7 +6,7 @@ import java.io.OutputStream
 
 /**
  * Abstraction over the file store (production: MediaStore.Downloads with
- * RELATIVE_PATH=Download/dconnect — the primary segment must be "Download",
+ * RELATIVE_PATH=Download/flitio — the primary segment must be "Download",
  * issue #34).
  *
  * Extracted so that the repository rules — "<id>__" disk names, "(1)" collisions,

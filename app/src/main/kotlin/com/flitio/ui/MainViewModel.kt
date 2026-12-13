@@ -166,7 +166,7 @@ class MainViewModel(
     /**
      * FR-3b.4/4.3: hide from the list only — [FileRepository.hideFile] never
      * touches the bytes on disk (the invariant of spec #1: files belong to the
-     * user, dconnect has no delete).
+     * user, flitio has no delete).
      */
     fun hide(file: FileMetadata) {
         viewModelScope.launch {

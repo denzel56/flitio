@@ -14,7 +14,7 @@ import java.net.SocketTimeoutException
  * Minimal mDNS responder for the app's `.local` **host name** (issue #14,
  * variant B approved in the issue): `NsdManager.registerService` advertises a
  * DNS-SD *service* whose SRV target is the device's own host name, so it never
- * makes `dconnect-<id>.local` resolvable — a browser asks for an **A record**,
+ * makes `flitio-<id>.local` resolvable — a browser asks for an **A record**,
  * and this responder answers that query on the LAN over raw UDP 5353.
  *
  * Scope (kept deliberately small, no third-party dependencies):
@@ -106,7 +106,7 @@ class MdnsResponder(
             boundSocket = socket
             running = true
             advertising = true
-            Thread({ receiveLoop(socket) }, "dconnect-mdns-responder")
+            Thread({ receiveLoop(socket) }, "flitio-mdns-responder")
                 .apply {
                     isDaemon = true
                     start()

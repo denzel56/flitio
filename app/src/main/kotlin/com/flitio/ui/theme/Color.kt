@@ -19,7 +19,7 @@ import androidx.compose.ui.graphics.Color
  * their original spec hexes. The values are what the spec fixes — this file
  * only gives them a name.
  */
-object DconnectColors {
+object FlitioColors {
     /** CSS `--bg`: the background behind every surface. */
     val Background = Color(0xFFF7F7F8)
 

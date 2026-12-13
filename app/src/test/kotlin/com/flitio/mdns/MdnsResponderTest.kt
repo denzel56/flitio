@@ -59,32 +59,32 @@ class MdnsResponderTest {
 
     @Test
     fun `parse reads a standard query`() {
-        val question = parseDnsQuery(query("dconnect-ab12.local", qu = true))!!
+        val question = parseDnsQuery(query("flitio-ab12.local", qu = true))!!
 
-        assertEquals("dconnect-ab12.local", question.name)
+        assertEquals("flitio-ab12.local", question.name)
         assertEquals(1, question.type)
         assertEquals(0x4242, question.id)
         assertTrue(question.classIn)
         assertTrue(question.expectsUnicast)
-        assertEquals(query("dconnect-ab12.local", qu = true).size, question.questionEnd)
+        assertEquals(query("flitio-ab12.local", qu = true).size, question.questionEnd)
     }
 
     @Test
     fun `parse lowercases case-randomized names (RFC 1035)`() {
-        val question = parseDnsQuery(query("Dconnect-AB12.Local", caseRandomized = true))!!
+        val question = parseDnsQuery(query("Flitio-AB12.Local", caseRandomized = true))!!
 
-        assertEquals("dconnect-ab12.local", question.name)
+        assertEquals("flitio-ab12.local", question.name)
     }
 
     @Test
     fun `parse ignores responses, other opcodes and multi-question packets`() {
         val response =
-            query("dconnect-ab12.local").also {
+            query("flitio-ab12.local").also {
                 it[2] = (it[2].toInt() or 0x80).toByte()
             }
         assertNull(parseDnsQuery(response))
 
-        val twoQuestions = query("dconnect-ab12.local").also { it[5] = 2 }
+        val twoQuestions = query("flitio-ab12.local").also { it[5] = 2 }
         assertNull(parseDnsQuery(twoQuestions))
 
         assertNull(parseDnsQuery(byteArrayOf(0x01, 0x02)))
@@ -92,7 +92,7 @@ class MdnsResponderTest {
 
     @Test
     fun `response repeats the question and carries one A record`() {
-        val packet = query("dconnect-ab12.local", qu = true, id = 0x1122)
+        val packet = query("flitio-ab12.local", qu = true, id = 0x1122)
         val question = parseDnsQuery(packet)!!
         val ip = byteArrayOf(192.toByte(), 168.toByte(), 1, 42)
 
@@ -113,14 +113,14 @@ class MdnsResponderTest {
     fun `announcement spells the full name without a question section`() {
         val ip = byteArrayOf(10, 0, 0, 1)
 
-        val announcement = buildAnnouncement("dconnect-zz99.local", ip)
+        val announcement = buildAnnouncement("flitio-zz99.local", ip)
 
         assertEquals(0, ((announcement[4].toInt() and 0xFF) shl 8) or (announcement[5].toInt() and 0xFF)) // QDCOUNT
         assertEquals(1, ((announcement[6].toInt() and 0xFF) shl 8) or (announcement[7].toInt() and 0xFF)) // ANCOUNT
-        // wire name: len + "dconnect-zz99" + len + "local" + 0
+        // wire name: len + "flitio-zz99" + len + "local" + 0
         val expectedName =
-            byteArrayOf(13) +
-                "dconnect-zz99".toByteArray(Charsets.US_ASCII) +
+            byteArrayOf(11) +
+                "flitio-zz99".toByteArray(Charsets.US_ASCII) +
                 byteArrayOf(5) +
                 "local".toByteArray(Charsets.US_ASCII) +
                 byteArrayOf(0)
@@ -154,11 +154,11 @@ class MdnsResponderTest {
     fun `answers an A query for the advertised name`() {
         val responder = MdnsResponder(port = 0) // ephemeral — no port clashes in CI
         try {
-            assertTrue(responder.advertise("dconnect-test.local", "192.168.1.42"))
+            assertTrue(responder.advertise("flitio-test.local", "192.168.1.42"))
             assertTrue(responder.isAdvertising)
             assertTrue(responder.boundPort > 0)
 
-            val response = sendQueryAndWait(responder.boundPort, "dconnect-test.local")
+            val response = sendQueryAndWait(responder.boundPort, "flitio-test.local")
 
             assertNotNull("the responder must answer", response)
             assertTrue("answer section present", ((response!![7].toInt() and 0xFF)) == 1)
@@ -177,7 +177,7 @@ class MdnsResponderTest {
     fun `ignores queries for other names`() {
         val responder = MdnsResponder(port = 0)
         try {
-            assertTrue(responder.advertise("dconnect-test.local", "192.168.1.42"))
+            assertTrue(responder.advertise("flitio-test.local", "192.168.1.42"))
 
             assertNull(sendQueryAndWait(responder.boundPort, "someone-else.local"))
         } finally {
@@ -188,12 +188,12 @@ class MdnsResponderTest {
     @Test
     fun `stop is idempotent and advertise after stop restarts`() {
         val responder = MdnsResponder(port = 0)
-        assertTrue(responder.advertise("dconnect-test.local", "192.168.1.42"))
+        assertTrue(responder.advertise("flitio-test.local", "192.168.1.42"))
         responder.stop()
         responder.stop()
         assertFalse(responder.isAdvertising)
 
-        assertTrue(responder.advertise("dconnect-test.local", "192.168.1.43"))
+        assertTrue(responder.advertise("flitio-test.local", "192.168.1.43"))
         assertTrue(responder.isAdvertising)
         responder.stop()
     }
