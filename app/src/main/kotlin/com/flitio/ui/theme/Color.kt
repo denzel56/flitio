@@ -44,6 +44,15 @@ object FlitioColors {
     /** CSS `--progress-light`: lighter green for the "done" state. */
     val ProgressLight = Color(0xFFA8D5A2)
 
+    /**
+     * CSS `--card-active`: pale green fill of the active connection card
+     * (issue #58, PR #59 review). The mock used `ProgressLight` #A8D5A2,
+     * which the owner judged not pale enough («значительно бледнее», «салатовый»);
+     * no existing palette value is a paler green, so this is the single new
+     * hex — it lives in `styles.css` too and `PaletteTest` checks both sides.
+     */
+    val CardActive = Color(0xFFE9F5E8)
+
     /** CSS `--error`: errors only, always with a suggested action (spec #1). */
     val Error = Color(0xFFC96A5E)
 

@@ -11,11 +11,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Issue #15: the type scale (28/20/15/13, line-height ×1.4, one sans-serif)
+ * Issue #15: the type scale (28/24/20/15/13, line-height ×1.4, one sans-serif)
  * and the corner radii (16–20 dp) must not drift — they are the same
  * numbers the browser page uses (`styles.css`). [PaletteTest] guards the
  * colors; this test guards the sizes, so an accidental edit or a slot left
- * at a Material default (57/45/36/24/22/16/14/12/11 sp) fails the build.
+ * at a Material default (57/45/36/22/16/14/12/11 sp) fails the build.
+ *
+ * **24 is an owner-directed step, not drift** (PR #59 review: «шрифт адреса
+ * можно увеличить до 22-24»): it carries the connection-card address alone.
+ * `styles.css` is untouched because no page element uses 24 — the page's h2
+ * stays 20, so the two sides do not diverge on anything they share.
  *
  * Plain JUnit: the values are pure Compose primitives, no Android runtime
  * needed.
@@ -57,10 +62,17 @@ class ScaleTest {
         )
 
     @Test
-    fun `every typography slot stays on the 28-20-15-13 scale with line height 1_4`() {
-        val scale = setOf(28.sp, 20.sp, 15.sp, 13.sp)
-        // lineHeight = fontSize × 1.4 (spec #1): 28→39.2, 20→28, 15→21, 13→18.2
-        val lineHeightBySize = mapOf(28.sp to 39.2.sp, 20.sp to 28.sp, 15.sp to 21.sp, 13.sp to 18.2.sp)
+    fun `every typography slot stays on the 28-24-20-15-13 scale with line height 1_4`() {
+        val scale = setOf(28.sp, 24.sp, 20.sp, 15.sp, 13.sp)
+        // lineHeight = fontSize × 1.4 (spec #1): 28→39.2, 24→33.6, 20→28, 15→21, 13→18.2
+        val lineHeightBySize =
+            mapOf(
+                28.sp to 39.2.sp,
+                24.sp to 33.6.sp,
+                20.sp to 28.sp,
+                15.sp to 21.sp,
+                13.sp to 18.2.sp,
+            )
 
         for ((name, style) in typeSlots) {
             assertTrue("$name: fontSize ${style.fontSize} is off-scale", style.fontSize in scale)

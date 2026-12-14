@@ -63,6 +63,8 @@ dependencies {
 
     implementation(libs.compose.ui)
     implementation(libs.compose.material3)
+    // Icons of the screen redesign (issue #58) — version comes from the BOM.
+    implementation(libs.compose.material.icons)
     implementation(libs.activity.compose)
     // viewModel() + ViewModel in Compose (issue #16: «Состояние — ViewModel +
     // StateFlow, переживает поворот экрана»). Not in the Compose BOM.

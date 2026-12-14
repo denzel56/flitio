@@ -40,6 +40,8 @@ class PaletteTest {
                 "--accent" to FlitioColors.Accent,
                 "--progress" to FlitioColors.Progress,
                 "--progress-light" to FlitioColors.ProgressLight,
+                // Issue #58 / PR #59: one new hex for the active card fill.
+                "--card-active" to FlitioColors.CardActive,
                 "--error" to FlitioColors.Error,
                 "--border" to FlitioColors.Border,
             )

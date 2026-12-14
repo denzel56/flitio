@@ -30,7 +30,11 @@ internal val FlitioColorScheme =
         inversePrimary = FlitioColors.Accent,
         secondary = FlitioColors.Progress,
         onSecondary = FlitioColors.Surface,
-        secondaryContainer = FlitioColors.ProgressLight,
+        // Pale green of the *active* connection card (issue #58 / PR #59):
+        // #A8D5A2 read as a solid block, the owner asked for «значительно
+        // бледнее» → the one new hex, --card-active. `onSecondaryContainer`
+        // stays the dark text colour, ~14:1 on it.
+        secondaryContainer = FlitioColors.CardActive,
         onSecondaryContainer = FlitioColors.Text,
         // Spec #1 defines no third hue: the green family mirrors `secondary`
         // so the default terracotta `tertiary` cannot leak into the UI.

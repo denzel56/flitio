@@ -1,17 +1,23 @@
 <resources>
-    <string name="app_name">flitio</string>
-    <string name="server_started">flitio is running</string>
+    <!-- Brand shown to a human is capitalised (issue #58): the technical
+         identifiers — the mDNS name flitio-<id>.local, the package
+         com.flitio, Download/flitio/ — stay lowercase. -->
+    <string name="app_name">Flitio</string>
+    <!-- FGS notification title only: the screen shows status_active instead. -->
+    <string name="server_started">Flitio is running</string>
     <string name="notification_channel_name">File server</string>
     <string name="notification_channel_description">Shown while the local file server is running</string>
     <string name="stop_server">Stop</string>
+    <!-- Block 2 of issue #58: the same control button in its idle state. -->
+    <string name="start_server">Start</string>
     <string name="copy_address">Copy</string>
-    <string name="address_label">Address:</string>
     <string name="incoming_files">To phone</string>
     <string name="outgoing_files">From phone</string>
     <string name="add_file">Add file from phone</string>
     <string name="last_activity">Last activity: %1$d sec ago</string>
     <string name="no_files">No files</string>
-    <string name="no_files_description">Drag files from PC or select from phone</string>
+    <!-- Issue #58 block 5: the mock wording (its typo «Отпрпвьте» is fixed). -->
+    <string name="no_files_description">Send a file from PC</string>
     <string name="file_open">Open</string>
     <string name="file_share">Share</string>
     <string name="file_hide">Hide from list</string>
@@ -27,6 +33,8 @@
     <!-- issue #16: StatusCard states (Idle / Starting / Stopping) and the
          typed start-error codes of ServerErrorCode (mapped by code, never by
          an exception message — see StatusCard.statusLabelRes). -->
+    <!-- issue #58: the mock's label for Running on the connection card. -->
+    <string name="status_active">Active</string>
     <string name="status_idle">Stopped</string>
     <string name="status_starting">Starting…</string>
     <string name="status_stopping">Stopping…</string>

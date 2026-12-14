@@ -68,7 +68,9 @@ class StaticHandlerTest {
             assertTrue(response.headers[HttpHeaders.ContentType].orEmpty().startsWith("text/html"))
             assertEquals("no-store", response.headers[HttpHeaders.CacheControl])
             val body = response.bodyAsText()
-            assertTrue(body.contains("<title>flitio</title>"))
+            // Issue #58: the brand shown to a human is capitalised —
+            // `<title>Flitio</title>` (was `flitio` before the redesign).
+            assertTrue(body.contains("<title>Flitio</title>"))
         }
 
     @Test
@@ -77,7 +79,7 @@ class StaticHandlerTest {
             val response = client.getOk("/assets/index.html")
             assertEquals(HttpStatusCode.OK, response.status)
             assertTrue(response.headers[HttpHeaders.ContentType].orEmpty().startsWith("text/html"))
-            assertTrue(response.bodyAsText().contains("<title>flitio</title>"))
+            assertTrue(response.bodyAsText().contains("<title>Flitio</title>"))
         }
 
     @Test

@@ -10,8 +10,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +44,111 @@ internal fun FilesSectionTitle(modifier: Modifier = Modifier) {
         color = MaterialTheme.colorScheme.onSurface,
         modifier = modifier,
     )
+}
+
+/**
+ * Block 5 of the screen redesign (issue #58): the list becomes **one card** —
+ * title on top, the rows (or the empty state) in the middle and the
+ * «Последняя активность» footer under a divider at the bottom. The footer used
+ * to float below the list in `MainScreen`; per the mock it is part of the card
+ * now. Its *value* still comes from `ServerLifecycle` via `MainViewModel` —
+ * #41 owns what counts as activity, this only owns where the line is drawn.
+ *
+ * **Accepted trade-off — PR #59 review, remark 4.** The rows are composed
+ * eagerly: `MainScreen` is one `LazyColumn` of five top-level blocks and this
+ * card is a *single item* of it, so the rows are not virtualised the way the
+ * old `items(files)` were. For the MVP list (dozens of files) the cost is not
+ * measurable and the card stays visually whole, so this is accepted on purpose
+ * rather than by oversight. **If the list ever grows to hundreds, this is the
+ * first place to rework**: a nested `LazyColumn` inside the card would restore
+ * virtualisation but needs a height budget (`Modifier.heightIn(max = …)`) that
+ * the mock does not define — that is the missing input, not the code.
+ *
+ * The title stays «На телефоне» until #40 lands (owner's answer in #58):
+ * #40 renames the section *and* filters it to incoming files, and renaming
+ * here without the filter would label outgoing files as received.
+ */
+@Composable
+internal fun FilesCard(
+    files: List<FileMetadata>,
+    lastActivitySeconds: Int?,
+    onOpen: (FileMetadata) -> Unit,
+    onHide: (FileMetadata) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+    ) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            FilesSectionTitle()
+            if (files.isEmpty()) {
+                EmptyFilesState()
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    files.forEach { file ->
+                        FileRow(
+                            file = file,
+                            onOpen = { onOpen(file) },
+                            onHide = { onHide(file) },
+                        )
+                    }
+                }
+            }
+            if (lastActivitySeconds != null) {
+                FilesCardFooter(lastActivitySeconds)
+            }
+        }
+    }
+}
+
+/**
+ * Card footer of issue #58: a hairline divider, then the clock icon and the
+ * grey «Последняя активность» line, **centred** (owner's review of PR #59 —
+ * this row is not left-aligned). Same string as before, only the place
+ * changed. Hidden while there is no server to be active (`null`), so the
+ * card never shows a stale "0 sec".
+ */
+@Composable
+private fun FilesCardFooter(
+    lastActivitySeconds: Int,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        HorizontalDivider(
+            thickness = 1.dp,
+            color = MaterialTheme.colorScheme.outline,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Schedule,
+                // Decorative: the text next to it says the same thing.
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = stringResource(R.string.last_activity, lastActivitySeconds),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
 }
 
 /**
@@ -108,7 +216,16 @@ internal fun FileRow(
     }
 }
 
-/** Empty state with the drag & drop hint (issue #16). */
+/**
+ * Empty state of the list (issue #16, restyled by #58): the hand-drawn
+ * `ic_warning_document` over the bold title and the grey hint, all centred.
+ *
+ * The illustration is the one icon of the redesign that material-icons does
+ * not have — a plain document outline with a folded corner; the mock's rays
+ * and then its exclamation badge were dropped on the owner's review («просто
+ * иконку файла», «чтобы без кружка») — so it is a vector in `res/drawable`,
+ * tinted with the theme's muted colour.
+ */
 @Composable
 internal fun EmptyFilesState(modifier: Modifier = Modifier) {
     Column(
@@ -119,6 +236,13 @@ internal fun EmptyFilesState(modifier: Modifier = Modifier) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_warning_document),
+            // Decorative: «Нет файлов» below it carries the meaning.
+            contentDescription = null,
+            modifier = Modifier.size(48.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Text(
             text = stringResource(R.string.no_files),
             style = MaterialTheme.typography.titleMedium,

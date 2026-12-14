@@ -174,10 +174,17 @@ class MainViewModel(
         filesRefreshJob = null
     }
 
-    /** [StatusCard] «Стоп» (spec #1: ● работает / [Стоп]). */
+    /** [ServerControlButton] «Остановить» (spec #1: ● работает / [Стоп]). */
     fun stopServer() = lifecycle.stop()
 
-    /** [StatusCard] «Повторить» — FR-1.4: a failed bind can be retried. */
+    /**
+     * Block 2 of issue #58 — «Запустить»: a manual start. `ServerLifecycle.start`
+     * already clears `explicitlyStopped`, so this is the only call the button
+     * needs; the reopen gate of #43 keeps working unchanged.
+     */
+    fun startServer() = lifecycle.start()
+
+    /** [ServerControlButton] «Повторить» — FR-1.4: a failed bind can be retried. */
     fun retryStart() = lifecycle.start()
 
     /**
