@@ -5,7 +5,6 @@
     <string name="notification_channel_description">Показывается, пока работает локальный файловый сервер</string>
     <string name="stop_server">Остановить</string>
     <string name="copy_address">Копировать</string>
-    <string name="open_in_browser">Открыть в браузере</string>
     <string name="address_label">Адрес:</string>
     <string name="incoming_files">На телефон</string>
     <string name="outgoing_files">С телефона</string>

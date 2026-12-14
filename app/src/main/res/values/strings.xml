@@ -5,7 +5,6 @@
     <string name="notification_channel_description">Shown while the local file server is running</string>
     <string name="stop_server">Stop</string>
     <string name="copy_address">Copy</string>
-    <string name="open_in_browser">Open in browser</string>
     <string name="address_label">Address:</string>
     <string name="incoming_files">To phone</string>
     <string name="outgoing_files">From phone</string>

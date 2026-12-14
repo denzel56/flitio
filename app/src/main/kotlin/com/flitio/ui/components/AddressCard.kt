@@ -1,8 +1,6 @@
 package com.flitio.ui.components
 
 import android.content.ClipData
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -27,7 +25,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboard
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -41,8 +38,9 @@ private const val COPIED_LABEL_MILLIS = 1_500L
 
 /**
  * AddressCard of spec #1 (issue #16): `.local` **large**, `IP:port` on the
- * second line, [Копировать] (accent — one of the two blue buttons) and
- * [Открыть] (`ACTION_VIEW`), long-press → «Сбросить ID» with a confirmation.
+ * second line, [Копировать] (accent), long-press → «Сбросить ID» with a
+ * confirmation. No «open in browser» button on the phone (issue #39): the
+ * phone *is* the server, the page is opened on the PC.
  *
  * Issue #16 API requirements, enforced here:
  * - `.local` is shown only while `mdnsRegistered` (FR-1.2 / FR-2.3) — an
@@ -68,7 +66,6 @@ internal fun AddressCard(
     val target = addresses.localTarget ?: ipPort
     val url = if (target.isEmpty()) null else "http://$target"
 
-    val context = LocalContext.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     var copied by remember { mutableStateOf(false) }
@@ -148,16 +145,6 @@ internal fun AddressCard(
                         // 1.8+): text goes in as a ClipData converted to ClipEntry.
                         scope.launch { clipboard.setClipEntry(ClipData.newPlainText(null, address).toClipEntry()) }
                         copied = true
-                    },
-                )
-                FlitioButton(
-                    text = stringResource(R.string.open_in_browser),
-                    enabled = url != null,
-                    onClick = {
-                        val address = url ?: return@FlitioButton
-                        runCatching {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(address)))
-                        }
                     },
                 )
             }
