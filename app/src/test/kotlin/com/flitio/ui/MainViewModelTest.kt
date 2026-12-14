@@ -1,5 +1,6 @@
 package com.flitio.ui
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -266,6 +267,55 @@ class MainViewModelTest {
 
         assertNotEquals("the id must change", before, idManager.idValue)
         assertEquals("the dialog promises an app restart", 1, restartCalls)
+    }
+
+    // --- issue #32: the three-valued ACCESS_LOCAL_NETWORK state ---------------
+    // Robolectric answers DENIED by default (the same reason MainActivityTest
+    // sees the request launched), so `null`/`false` are the default paths and
+    // a grant has to be injected, like the user pressing «Allow».
+
+    @Test
+    fun `refusal sets localNetworkGranted to false`() {
+        assertNull("before the answer the state is pending", viewModel.localNetworkGranted.value)
+
+        viewModel.onLocalNetworkPermissionResult(false)
+
+        assertEquals(false, viewModel.localNetworkGranted.value)
+    }
+
+    @Test
+    fun `grant result sets localNetworkGranted to true`() {
+        viewModel.onLocalNetworkPermissionResult(true)
+
+        assertEquals(true, viewModel.localNetworkGranted.value)
+    }
+
+    @Test
+    fun `refresh does not overwrite a pending request`() {
+        // The regression this guards: while the system dialog is open,
+        // onResume fires with the permission still DENIED — a denial written
+        // here would flash the warning before the user answered.
+        assertNull(viewModel.localNetworkGranted.value)
+
+        viewModel.refreshLocalNetworkPermission()
+
+        assertNull(
+            "a denial must never appear before the user answered",
+            viewModel.localNetworkGranted.value,
+        )
+    }
+
+    @Test
+    fun `refresh picks up a grant made in settings`() {
+        assertNull(viewModel.localNetworkGranted.value)
+
+        // The user taps «Open settings», enables the permission there and
+        // returns: the next onResume must clear the warning row.
+        shadowOf(ApplicationProvider.getApplicationContext<android.app.Application>())
+            .grantPermissions(Manifest.permission.ACCESS_LOCAL_NETWORK)
+        viewModel.refreshLocalNetworkPermission()
+
+        assertEquals(true, viewModel.localNetworkGranted.value)
     }
 
     /** Unwrap `Intent.createChooser` to the ACTION_VIEW intent it carries. */

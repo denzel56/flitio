@@ -1,15 +1,19 @@
 package com.flitio
 
+import android.Manifest
 import android.os.Bundle
 import androidx.test.core.app.ApplicationProvider
 import com.flitio.server.ServerService
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 
 /**
  * Issue #13 (FR-1.1): opening `MainActivity` starts the server without a
@@ -51,6 +55,45 @@ class MainActivityTest {
         val intent = shadowOf(app).nextStartedService
         assertNotNull("reopening after an idle-stop must restart the server", intent)
         assertEquals(ServerService::class.java.name, intent.component?.className)
+
+        controller.stop().destroy()
+    }
+
+    @Test
+    @Config(sdk = [37])
+    fun `fresh open requests ACCESS_LOCAL_NETWORK on Android 17`() {
+        // Issue #32: targetSdk 37 + API 37+ — the runtime request must be
+        // launched together with POST_NOTIFICATIONS. The SDK is pinned instead
+        // of relying on Robolectric's default: a default below 37 would skip
+        // the gate silently and this test would keep passing for the wrong
+        // reason only if the request still happened — it would not.
+        val controller = Robolectric.buildActivity(MainActivity::class.java).create().start()
+
+        val request = shadowOf(controller.get()).lastRequestedPermission
+        assertNotNull("a permission request must have been issued", request)
+        assertTrue(
+            "ACCESS_LOCAL_NETWORK must be requested at runtime (issue #32)",
+            request!!.requestedPermissions.contains(Manifest.permission.ACCESS_LOCAL_NETWORK),
+        )
+
+        controller.stop().destroy()
+    }
+
+    @Test
+    @Config(sdk = [36])
+    fun `ACCESS_LOCAL_NETWORK is not requested below API 37`() {
+        // The SDK gate of issue #32: on Android 12–16 the permission does not
+        // exist — launching the request would ask for nothing, so the code
+        // must not reach it. POST_NOTIFICATIONS (API 33+) still is requested
+        // at 36, which is what `lastRequestedPermission` records here.
+        val controller = Robolectric.buildActivity(MainActivity::class.java).create().start()
+
+        val request = shadowOf(controller.get()).lastRequestedPermission
+        assertNotNull("POST_NOTIFICATIONS is still requested at API 36", request)
+        assertFalse(
+            "ACCESS_LOCAL_NETWORK must not be requested below API 37 (issue #32)",
+            request!!.requestedPermissions.contains(Manifest.permission.ACCESS_LOCAL_NETWORK),
+        )
 
         controller.stop().destroy()
     }

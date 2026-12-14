@@ -8,7 +8,8 @@
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <!-- Local-network access is gated starting Android 17 (API 37) for apps
          targeting 37+; this declaration is a no-op on older versions (unknown
-         permission names are ignored there). The runtime request is issue #32. -->
+         permission names are ignored there). Requested at runtime by
+         MainActivity (issue #32). -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
