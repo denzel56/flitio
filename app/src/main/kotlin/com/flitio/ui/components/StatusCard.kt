@@ -51,21 +51,29 @@ private const val COPIED_LABEL_MILLIS = 1_500L
  * `.local` address large, `IP:port` under it and the two action buttons in
  * one row. `AddressCard.kt` is gone; its dialog moved here.
  *
- * Colour follows the state (owner's answers in #58): `Running` paints the card
- * `secondaryContainer` (#A8D5A2) with a `secondary` (#8FBF8F) border, every
- * other state is neutral grey (`surfaceContainerHigh` + `outline`) — never
- * white, never red. No new hex enters the palette (#58 answer 1), so
- * `PaletteTest` stays green without touching `styles.css`.
+ * Colour follows the state (owner's decisions — #58 and the PR #59 review):
+ * `Running` paints the card **`secondaryContainer` — `--card-active`
+ * `#E9F5E8`, a pale green — with a `secondary` (#8FBF8F) border**. The mock's
+ * #A8D5A2 read as a solid salad block on the device, so the owner asked for
+ * «значительно бледнее» / «салатовый»; the palette had no paler green, which
+ * makes this **one new hex** (`--card-active` in `styles.css`, `CardActive` in
+ * `FlitioColors`, both enforced by `PaletteTest`) — surfaced for spec #1
+ * rather than slipped in. Every other state is neutral grey
+ * (`surfaceContainerHigh` + `outline`) — never red.
  *
- * The `Running` label is the new `status_active` («Активен») in **dark** text:
- * the mock drew it green, but `--progress` #8FBF8F on `#A8D5A2` is a 1.27:1
- * contrast — unreadable (#58 question 2, answer «А»). The green of the state
- * is carried by the indicator disc instead (white check, `onSecondary`).
+ * The `Running` label is the new `status_active` («Активен») in **dark** text
+ * (#58 question 2, answer «А»): `--progress` #8FBF8F is 1.9:1 on the pale
+ * green and was 1.27:1 on #A8D5A2 — unreadable either way. The green of the
+ * state is carried by the indicator disc instead.
  *
  * The large line carries **the port** — `flitio-<id>.local:17321` (#54: an
  * address without a port does not open), and copy takes `http://` + that same
- * string, so whatever is copied always opens. Without mDNS the line falls back
- * to `IP:port` with the hint of FR-1.2.
+ * string, so whatever is copied always opens. It is `headlineSmall` (24 sp)
+ * with `maxLines = 1` — one line, as the owner asked: the id is a fixed 4
+ * chars, so the string is always 23 characters; measured on the device it is
+ * 210 dp at 20 sp and 294 dp at 28 sp against the 289 dp the card gives, so
+ * 24 sp (252 dp) is the largest step of the scale that fits. Without mDNS the
+ * line falls back to `IP:port` with the hint of FR-1.2.
  *
  * Long-press on the address still opens «Сбросить ID» — kept as a second path
  * next to the now-visible button (#47).
@@ -121,6 +129,9 @@ internal fun StatusCard(
             CardDefaults.cardColors(
                 containerColor =
                     if (running) {
+                        // Pale green --card-active (owner's «значительно
+                        // бледнее» / «салатовый»): #A8D5A2 read as a solid
+                        // block, this is the same green at ~75 % toward white.
                         MaterialTheme.colorScheme.secondaryContainer
                     } else {
                         MaterialTheme.colorScheme.surfaceContainerHigh
@@ -148,8 +159,12 @@ internal fun StatusCard(
                     // «Сбросить ID» dialog (issue #16, kept by #47).
                     Text(
                         text = primary,
-                        style = MaterialTheme.typography.headlineMedium,
+                        // 24 sp + one line: the address is always 23 chars and
+                        // 28 sp needs 294 dp of the 289 dp available — see the
+                        // class KDoc for the measurement.
+                        style = MaterialTheme.typography.headlineSmall,
                         color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
                         modifier =
                             Modifier.pointerInput(primary) {
                                 detectTapGestures(onLongPress = { showResetDialog = true })

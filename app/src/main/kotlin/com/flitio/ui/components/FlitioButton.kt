@@ -13,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 /**
@@ -68,7 +69,11 @@ internal fun FlitioButton(
         shape = MaterialTheme.shapes.medium,
         colors = colors,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+        // 12 dp, not the page's `.btn` 18: block 1 of issue #58 puts two icon
+        // pills side by side on a 361 dp screen. Measured on the device — a
+        // shared button is 139 dp and «Копировать» needs ~85 dp, so at 18 dp
+        // the label broke mid-word («Копироват / ь»).
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
     ) {
         if (icon != null) {
             Icon(
@@ -76,8 +81,14 @@ internal fun FlitioButton(
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(6.dp))
         }
-        Text(text = text, style = MaterialTheme.typography.labelLarge)
+        // A button label is one line — it must never break inside a word.
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }

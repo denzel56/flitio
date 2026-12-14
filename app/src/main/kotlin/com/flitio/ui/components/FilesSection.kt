@@ -112,9 +112,10 @@ internal fun FilesCard(
 
 /**
  * Card footer of issue #58: a hairline divider, then the clock icon and the
- * grey «Последняя активность» line — same string as before, only the place
- * changed. Hidden while there is no server to be active (`null`), so the card
- * never shows a stale "0 sec".
+ * grey «Последняя активность» line, **centred** (owner's review of PR #59 —
+ * this row is not left-aligned). Same string as before, only the place
+ * changed. Hidden while there is no server to be active (`null`), so the
+ * card never shows a stale "0 sec".
  */
 @Composable
 private fun FilesCardFooter(
@@ -130,8 +131,9 @@ private fun FilesCardFooter(
             color = MaterialTheme.colorScheme.outline,
         )
         Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Icon(
                 imageVector = Icons.Rounded.Schedule,
@@ -219,8 +221,9 @@ internal fun FileRow(
  * `ic_warning_document` over the bold title and the grey hint, all centred.
  *
  * The illustration is the one icon of the redesign that material-icons does
- * not have — a document outline with an exclamation badge and rays — so it is
- * a vector in `res/drawable`, tinted with the theme's muted colour.
+ * not have — a document outline with an exclamation badge (the mock's rays
+ * were dropped on the owner's review) — so it is a vector in `res/drawable`,
+ * tinted with the theme's muted colour.
  */
 @Composable
 internal fun EmptyFilesState(modifier: Modifier = Modifier) {

@@ -12,6 +12,11 @@
   --accent: #6C8EF5;
   --progress: #8FBF8F;
   --progress-light: #A8D5A2;
+  /* Active connection-card fill (issue #58, PR #59 review): the mock's
+     #A8D5A2 read as a solid salad block on the device, the owner asked for
+     "значительно бледнее" / "салатовый" — the palette had no paler green,
+     so this is the one new hex, mirrored by FlitioColors.CardActive. */
+  --card-active: #E9F5E8;
   --error: #C96A5E;
   --border: #E5E5E8;
   color-scheme: light;
@@ -35,7 +40,10 @@ h2 { font-size: 20px; font-weight: 600; margin: 0 0 16px; }
 h3 { font-size: 15px; font-weight: 600; margin: 20px 0 8px; }
 p { margin: 8px 0; }
 
-[hidden] { display: none !important; }
+/* No `!important` here: `#drop-overlay` and `#toast` are id selectors
+   (1,0,0) and would beat `[hidden]` (0,1,0), so their `display` is declared
+   on `:not([hidden])` instead — see those two rules below. */
+[hidden] { display: none; }
 .muted { color: var(--muted); }
 
 /* ---------- header ---------- */
@@ -114,7 +122,6 @@ main {
   color: var(--text);
   cursor: pointer;
   text-decoration: none;
-  transition: opacity .15s ease, background-color .15s ease, border-color .15s ease;
 }
 .btn:hover { opacity: .85; }
 .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -128,17 +135,19 @@ main {
   text-align: center;
   border-style: dashed;
   padding: 36px 28px;
-  transition: border-color .15s ease, background-color .15s ease;
 }
 #drop-zone.is-over { border-color: var(--accent); background: var(--surface-2); }
 .dz-title { font-size: 20px; font-weight: 600; margin: 0 0 16px; }
 
+/* `display` lives on `:not([hidden])` so `[hidden] { display: none }` can
+   win without `!important` — the id selector would otherwise beat it and the
+   overlay would stay on screen permanently. */
+#drop-overlay:not([hidden]) { display: flex; }
 #drop-overlay {
   position: fixed;
   inset: 0;
   z-index: 50;
   background: rgba(247, 247, 248, .94);
-  display: flex;
   align-items: center;
   justify-content: center;
   /* The overlay must never become a drag target itself: entering/leaving it
@@ -198,7 +207,6 @@ ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: col
   width: 0;
   background: var(--progress);
   border-radius: 16px;
-  transition: width .15s linear;
 }
 
 /* ---------- waiting screen ---------- */
@@ -211,13 +219,16 @@ ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: col
 .warning { font-size: 13px; color: var(--muted); text-align: center; margin: 4px 0 0; }
 
 /* ---------- toast: red only for errors with an action ---------- */
+/* `display` lives on `:not([hidden])` so `[hidden] { display: none }` can
+   win without `!important` — the id selector would otherwise beat it and the
+   toast would stay on screen permanently. */
+#toast:not([hidden]) { display: flex; }
 #toast {
   position: fixed;
   left: 50%;
   bottom: 24px;
   transform: translateX(-50%);
   z-index: 40;
-  display: flex;
   align-items: flex-start;
   gap: 12px;
   max-width: min(560px, calc(100% - 40px));
@@ -226,7 +237,6 @@ ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: col
   border-left: 3px solid var(--error);
   border-radius: 16px;
   padding: 14px 16px;
-  transition: opacity .15s ease;
 }
 #toast-text { font-size: 15px; color: var(--error); }
 #toast-close {
@@ -244,6 +254,12 @@ ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: col
   .row-bottom { flex-direction: column; align-items: flex-start; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  * { transition: none !important; }
+/* Transitions live ONLY inside this block: with reduced motion requested the
+   rules below simply do not exist, so nothing has to beat a class or id
+   selector and no `!important` is needed. Keep every future `transition` here. */
+@media (prefers-reduced-motion: no-preference) {
+  .btn { transition: opacity .15s ease, background-color .15s ease, border-color .15s ease; }
+  #drop-zone { transition: border-color .15s ease, background-color .15s ease; }
+  .fill { transition: width .15s linear; }
+  #toast { transition: opacity .15s ease; }
 }
