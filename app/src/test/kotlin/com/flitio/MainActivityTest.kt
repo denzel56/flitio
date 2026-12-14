@@ -1,10 +1,12 @@
 package com.flitio
 
+import android.Manifest
 import android.os.Bundle
 import androidx.test.core.app.ApplicationProvider
 import com.flitio.server.ServerService
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -51,6 +53,24 @@ class MainActivityTest {
         val intent = shadowOf(app).nextStartedService
         assertNotNull("reopening after an idle-stop must restart the server", intent)
         assertEquals(ServerService::class.java.name, intent.component?.className)
+
+        controller.stop().destroy()
+    }
+
+    @Test
+    fun `fresh open requests ACCESS_LOCAL_NETWORK on Android 17`() {
+        // Issue #32: targetSdk 37 + API 37+ — the runtime request must be
+        // launched together with POST_NOTIFICATIONS; below API 37 the gate
+        // (SDK_INT >= CINNAMON_BUN) skips it, which is covered by the same
+        // code path as the POST_NOTIFICATIONS gate (issue #28 §1).
+        val controller = Robolectric.buildActivity(MainActivity::class.java).create().start()
+
+        val request = shadowOf(controller.get()).lastRequestedPermission
+        assertNotNull("a permission request must have been issued", request)
+        assertTrue(
+            "ACCESS_LOCAL_NETWORK must be requested at runtime (issue #32)",
+            request!!.requestedPermissions.contains(Manifest.permission.ACCESS_LOCAL_NETWORK),
+        )
 
         controller.stop().destroy()
     }

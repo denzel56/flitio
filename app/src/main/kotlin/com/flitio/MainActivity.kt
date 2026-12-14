@@ -1,14 +1,18 @@
 package com.flitio
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,10 +41,10 @@ import com.flitio.server.ServerService
 import com.flitio.server.ServerStatus
 import com.flitio.ui.MainViewModel
 import com.flitio.ui.components.AddressCard
-import com.flitio.ui.components.FlitioButton
 import com.flitio.ui.components.EmptyFilesState
 import com.flitio.ui.components.FileRow
 import com.flitio.ui.components.FilesSectionTitle
+import com.flitio.ui.components.FlitioButton
 import com.flitio.ui.components.StatusCard
 import com.flitio.ui.theme.FlitioTheme
 
@@ -60,6 +64,31 @@ class MainActivity : ComponentActivity() {
                 android.util.Log.i(TAG, "POST_NOTIFICATIONS denied — server runs without notification")
             }
         }
+
+    /**
+     * ACCESS_LOCAL_NETWORK (issue #32) is requested the same way, never
+     * awaited: the server starts regardless and the refusal becomes an honest
+     * status on the screen (`MainViewModel.localNetworkGranted` → the warning
+     * row), not a crash and not a silent dead address.
+     */
+    private val localNetworkPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (!granted) {
+                android.util.Log.i(TAG, "ACCESS_LOCAL_NETWORK denied — IP fallback only, incoming connections blocked")
+            }
+            mainViewModel.onLocalNetworkPermissionResult(granted)
+        }
+
+    /**
+     * The screen's ViewModel — the same instance [MainScreen] composes with
+     * (one `ViewModelStore`, one factory). The activity holds it only to feed
+     * the ACCESS_LOCAL_NETWORK result into it (issue #32): no screen state of
+     * its own, rotation-safe by construction.
+     */
+    private val mainViewModel: MainViewModel
+        get() =
+            ViewModelProvider(this, (application as App).mainViewModelFactory)
+                .get(MainViewModel::class.java)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -84,6 +113,18 @@ class MainActivity : ComponentActivity() {
         ) {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
+        // ACCESS_LOCAL_NETWORK exists only from API 37 (issue #32): on Android
+        // 12–16 the permission is unknown — checkSelfPermission would answer
+        // DENIED and launch() would ask for nothing, so the request is gated
+        // by the SDK version exactly like POST_NOTIFICATIONS above.
+        // `localNetworkGranted == null` = the user has not answered yet in
+        // this process: a reopen after a refusal must not pop the dialog again
+        // (the system would auto-deny it anyway — REASON_AUTO_DENIED).
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN &&
+            mainViewModel.localNetworkGranted.value == null
+        ) {
+            localNetworkPermission.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
+        }
         setContent {
             FlitioTheme {
                 // The factory wires the screen to the process-wide deps (App):
@@ -98,6 +139,15 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // issue #32: ACCESS_LOCAL_NETWORK can be granted in Settings while the
+        // app is backgrounded — re-read on every return so the warning row
+        // clears with the permission (a pending first request stays pending:
+        // refresh never overwrites `null` with a denial).
+        mainViewModel.refreshLocalNetworkPermission()
     }
 
     override fun onStart() {
@@ -164,6 +214,9 @@ fun MainScreen(
     val files by viewModel.files.collectAsState()
     val lastActivitySeconds by viewModel.lastActivitySeconds.collectAsState()
     val nameConflict by viewModel.nameConflict.collectAsState()
+    // issue #32: `null` = no answer yet (or Android 12–16), `false` = refused
+    // on Android 17+ — only `false` paints the warning row.
+    val localNetworkGranted by viewModel.localNetworkGranted.collectAsState()
 
     // FR-4.1: OpenDocument(multiple) — the SAF grant is not persisted, the
     // ViewModel copies every pick into cacheDir/outgoing/ immediately.
@@ -204,6 +257,12 @@ fun MainScreen(
 
             if (nameConflict) {
                 item(key = "name-conflict") { NameConflictWarning() }
+            }
+            // issue #32: the honest status after a refused ACCESS_LOCAL_NETWORK
+            // — the system blocks the PC's incoming connections, so the screen
+            // says it instead of showing an address nothing can reach.
+            if (localNetworkGranted == false) {
+                item(key = "local-network-permission") { LocalNetworkPermissionWarning() }
             }
             item(key = "network-warning") { NetworkWarning() }
             item(key = "add-file") {
@@ -264,6 +323,48 @@ private fun NameConflictWarning() {
         textAlign = TextAlign.Center,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
     )
+}
+
+/**
+ * Issue #32 — the honest status after a refused `ACCESS_LOCAL_NETWORK`
+ * (Android 17+): incoming connections from the computer are blocked by the
+ * system, so the screen says it and offers the way out. The way out is the
+ * app's settings page, not a second request: after a refusal the system
+ * denies repeated prompts automatically.
+ */
+@Composable
+private fun LocalNetworkPermissionWarning() {
+    val context = LocalContext.current
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.local_network_permission_denied),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        FlitioButton(
+            text = stringResource(R.string.open_settings),
+            onClick = {
+                // The settings page for this app; a failure (no settings UI
+                // on a stripped-down ROM) must not crash the screen.
+                runCatching {
+                    context.startActivity(
+                        Intent(
+                            // android.provider.Settings — `Intent` itself has no
+                            // ACTION_APPLICATION_DETAILS_SETTINGS in compileSdk 37.
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:${context.packageName}"),
+                        ),
+                    )
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
 }
 
 /** «Последняя активность: N сек назад» — from ServerLifecycle, ticking in the ViewModel. */

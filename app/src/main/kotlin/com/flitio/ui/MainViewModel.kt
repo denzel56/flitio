@@ -1,10 +1,14 @@
 package com.flitio.ui
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.provider.OpenableColumns
 import android.util.Log
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -64,6 +68,43 @@ class MainViewModel(
     /** FR-2.4 (issue #14): true after the forced id regeneration on a name conflict. */
     val nameConflict: StateFlow<Boolean> = nameConflictSource
 
+    private val _localNetworkGranted = MutableStateFlow<Boolean?>(null)
+
+    /**
+     * `ACCESS_LOCAL_NETWORK` (issue #32): `null` until the user answers the
+     * first runtime request — or forever on Android 12–16, where the permission
+     * does not exist and no request is ever launched; `false` after a refusal,
+     * which is what the warning row of [com.flitio.MainActivity] shows.
+     * A grant is `true`.
+     */
+    val localNetworkGranted: StateFlow<Boolean?> = _localNetworkGranted.asStateFlow()
+
+    /**
+     * Result of `MainActivity`'s `ACCESS_LOCAL_NETWORK` request (issue #32):
+     * the launcher callback is the only place that may turn `null` into a
+     * denial — [refreshLocalNetworkPermission] never does that, so the warning
+     * cannot flash while the system dialog is still open.
+     */
+    fun onLocalNetworkPermissionResult(granted: Boolean) {
+        _localNetworkGranted.value = granted
+    }
+
+    /**
+     * Re-reads the permission from the system — called from `onResume`, so a
+     * grant made in Settings while the app was in the background clears the
+     * warning on the next return (issue #32). Below API 37 the permission does
+     * not exist: `checkSelfPermission` would answer DENIED, so the whole check
+     * is gated.
+     */
+    fun refreshLocalNetworkPermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.CINNAMON_BUN) return
+        val granted =
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_LOCAL_NETWORK) ==
+                PackageManager.PERMISSION_GRANTED
+        if (!granted && _localNetworkGranted.value == null) return
+        _localNetworkGranted.value = granted
+    }
+
     private val _files = MutableStateFlow<List<FileMetadata>>(emptyList())
 
     /** Visible files of both directions — what `GET /files` serves to the browser. */
@@ -92,6 +133,10 @@ class MainViewModel(
     private var filesRefreshJob: Job? = null
 
     init {
+        // issue #32: a permission already granted (e.g. a second launch) must
+        // show as such immediately; a not-yet-answered one stays `null` until
+        // MainActivity launches the request.
+        refreshLocalNetworkPermission()
         // One read for the first paint; the *periodic* refresh is gated on
         // screen visibility — see [startFileRefresh].
         refreshFiles()
