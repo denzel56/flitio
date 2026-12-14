@@ -54,10 +54,15 @@ internal fun FilesSectionTitle(modifier: Modifier = Modifier) {
  * now. Its *value* still comes from `ServerLifecycle` via `MainViewModel` —
  * #41 owns what counts as activity, this only owns where the line is drawn.
  *
- * The rows are composed eagerly inside this card: the screen is five top-level
- * blocks and a list, so the outer `LazyColumn` in `MainScreen` keeps scrolling
- * the whole page while the card itself stays a single node. The alternative —
- * a nested `LazyColumn` — needs a bounded height the mock does not give.
+ * **Accepted trade-off — PR #59 review, remark 4.** The rows are composed
+ * eagerly: `MainScreen` is one `LazyColumn` of five top-level blocks and this
+ * card is a *single item* of it, so the rows are not virtualised the way the
+ * old `items(files)` were. For the MVP list (dozens of files) the cost is not
+ * measurable and the card stays visually whole, so this is accepted on purpose
+ * rather than by oversight. **If the list ever grows to hundreds, this is the
+ * first place to rework**: a nested `LazyColumn` inside the card would restore
+ * virtualisation but needs a height budget (`Modifier.heightIn(max = …)`) that
+ * the mock does not define — that is the missing input, not the code.
  *
  * The title stays «На телефоне» until #40 lands (owner's answer in #58):
  * #40 renames the section *and* filters it to incoming files, and renaming

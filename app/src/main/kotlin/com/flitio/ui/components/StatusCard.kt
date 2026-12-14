@@ -13,14 +13,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -211,9 +209,15 @@ private fun primaryAddress(addresses: Addresses?): String? {
 }
 
 /**
- * Block 1's status row: a round indicator with a white check plus the state
- * text. Green + check while `Running`, grey otherwise — the mock's
- * «зелёная круглая иконка с белой галочкой / когда не активен — серый».
+ * Block 1's status row: a plain round indicator plus the state text —
+ * **a bare disc with no glyph in every state** (owner's decision on PR #59
+ * review, remark 1: «вообще убрать галочку, оставить только кружок»).
+ *
+ * The colour alone carries the state: green (`secondary`) while `Running`,
+ * grey (`onSurfaceVariant`) otherwise — the mock's «зелёная круглая иконка /
+ * когда не активен — индикатор серый». The tick was dropped because it reads
+ * as «active/healthy», which is wrong for «Ошибка» and «Остановлен», and is
+ * redundant next to the label while `Running`.
  */
 @Composable
 private fun StatusLine(
@@ -224,6 +228,8 @@ private fun StatusLine(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        // The indicator itself: a bare disc, green while `Running`, grey
+        // otherwise (PR #59 review, remark 1 — no check in any state).
         Box(
             modifier =
                 Modifier
@@ -236,16 +242,7 @@ private fun StatusLine(
                         },
                         CircleShape,
                     ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Check,
-                // Decorative: the label next to it carries the meaning.
-                contentDescription = null,
-                modifier = Modifier.size(14.dp),
-                tint = MaterialTheme.colorScheme.onSecondary,
-            )
-        }
+        )
         Text(
             text = stringResource(statusLabelRes(status)),
             style = MaterialTheme.typography.titleMedium,
