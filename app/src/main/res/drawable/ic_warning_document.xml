@@ -1,0 +1,75 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!--
+      Empty-state illustration of issue #58: a document outline with a folded
+      corner, an exclamation badge in a circle and four rays around it.
+      Stroke-only and monochrome on purpose — `Icon(tint = …)` recolours the
+      whole path set with one ColorFilter, so no palette hex lives here.
+    -->
+    <!-- page outline, the closing Z is the diagonal fold edge -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M14,2.5 L6.5,2.5 A2,2 0 0 0 4.5,4.5 L4.5,19.5 A2,2 0 0 0 6.5,21.5 L17.5,21.5 A2,2 0 0 0 19.5,19.5 L19.5,8.5 Z"
+        android:strokeColor="#FF000000"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.5" />
+    <!-- folded corner -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M14,2.5 L14,8.5 L19.5,8.5"
+        android:strokeColor="#FF000000"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.5" />
+    <!-- exclamation badge -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M8.9,15 A3.1,3.1 0 1 1 15.1,15 A3.1,3.1 0 1 1 8.9,15"
+        android:strokeColor="#FF000000"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.5" />
+    <!-- stem -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M12,13.4 L12,15.4"
+        android:strokeColor="#FF000000"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.6" />
+    <!-- dot -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M12,16.9 L12,16.9"
+        android:strokeColor="#FF000000"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.6" />
+    <!-- rays -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M6.3,15 L7.3,15"
+        android:strokeColor="#FF000000"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.3" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M16.7,15 L17.7,15"
+        android:strokeColor="#FF000000"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.3" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M8.6,11.6 L9.3,12.3"
+        android:strokeColor="#FF000000"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.3" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M15.4,11.6 L14.7,12.3"
+        android:strokeColor="#FF000000"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.3" />
+</vector>

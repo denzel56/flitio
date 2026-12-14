@@ -2,12 +2,17 @@ package com.flitio.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 
 /**
@@ -25,6 +30,10 @@ internal enum class FlitioButtonStyle {
  * The one button of the screen (issue #16): 16 dp radius, 1 px border instead
  * of a shadow, 15 sp label — the phone twin of `.btn`. Disabled colors stay
  * Material's defaults (no palette value is invented for them).
+ *
+ * [icon] (issue #58) is a leading Material icon from the Compose BOM; it is
+ * **decorative** — every call site pairs it with a text label, so it carries
+ * no `contentDescription` and TalkBack reads the label only.
  */
 @Composable
 internal fun FlitioButton(
@@ -33,6 +42,7 @@ internal fun FlitioButton(
     modifier: Modifier = Modifier,
     style: FlitioButtonStyle = FlitioButtonStyle.Neutral,
     enabled: Boolean = true,
+    icon: ImageVector? = null,
 ) {
     val colors =
         when (style) {
@@ -60,6 +70,14 @@ internal fun FlitioButton(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
     ) {
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+        }
         Text(text = text, style = MaterialTheme.typography.labelLarge)
     }
 }

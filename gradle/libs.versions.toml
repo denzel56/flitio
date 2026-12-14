@@ -29,6 +29,14 @@ lifecycle-viewmodel-compose = { group = "androidx.lifecycle", name = "lifecycle-
 compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "compose" }
 compose-ui = { group = "androidx.compose.ui", name = "ui" }
 compose-material3 = { group = "androidx.compose.material3", name = "material3" }
+# Icons of the screen redesign (issue #58): `material-icons-core` is NOT enough
+# — it holds only ~50 common icons, and the issue needs ContentCopy,
+# PowerSettingsNew and Schedule, which live in **extended**. Both artifacts are
+# pinned by the Compose BOM (checked in compose-bom-2026.12.00.pom: core and
+# extended = 1.7.8), so this row carries no version of its own. Frozen at 1.7.8
+# (androidx.compose.material.icons is no longer published past that) — R8 tree-
+# shakes the unreferenced icons out of the release APK.
+compose-material-icons = { group = "androidx.compose.material", name = "material-icons-extended" }
 ktor-server-core = { group = "io.ktor", name = "ktor-server-core", version.ref = "ktor" }
 ktor-server-cio = { group = "io.ktor", name = "ktor-server-cio", version.ref = "ktor" }
 ktor-server-test-host = { group = "io.ktor", name = "ktor-server-test-host", version.ref = "ktor" }

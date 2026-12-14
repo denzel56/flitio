@@ -11,14 +11,20 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -26,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -38,13 +45,10 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.flitio.server.ServerLifecycle
 import com.flitio.server.ServerService
-import com.flitio.server.ServerStatus
 import com.flitio.ui.MainViewModel
-import com.flitio.ui.components.AddressCard
-import com.flitio.ui.components.EmptyFilesState
-import com.flitio.ui.components.FileRow
-import com.flitio.ui.components.FilesSectionTitle
+import com.flitio.ui.components.FilesCard
 import com.flitio.ui.components.FlitioButton
+import com.flitio.ui.components.ServerControlButton
 import com.flitio.ui.components.StatusCard
 import com.flitio.ui.theme.FlitioTheme
 
@@ -238,23 +242,27 @@ fun MainScreen(
             contentPadding = PaddingValues(start = 16.dp, top = 20.dp, end = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            // Block 1 of issue #58 — connection card: status, address, actions.
             item(key = "status") {
                 StatusCard(
                     status = status,
+                    onResetId = viewModel::resetAppId,
+                )
+            }
+
+            // Block 2 — server control as its own full-width pill, so the card
+            // above no longer has to carry a button (issue #58).
+            item(key = "server-control") {
+                ServerControlButton(
+                    status = status,
+                    onStart = viewModel::startServer,
                     onStop = viewModel::stopServer,
                     onRetry = viewModel::retryStart,
                 )
             }
 
-            // FR-1.4: no address is shown as working while the server is not
-            // Running — the card exists only with a live Running snapshot.
-            val addresses = (status as? ServerStatus.Running)?.addresses
-            if (addresses != null) {
-                item(key = "address") {
-                    AddressCard(addresses = addresses, onResetId = viewModel::resetAppId)
-                }
-            }
-
+            // Warnings sit between blocks 2 and 3: the mock's own five blocks
+            // stay adjacent, and every "something is wrong" row is grouped.
             if (nameConflict) {
                 item(key = "name-conflict") { NameConflictWarning() }
             }
@@ -264,53 +272,77 @@ fun MainScreen(
             if (localNetworkGranted == false) {
                 item(key = "local-network-permission") { LocalNetworkPermissionWarning() }
             }
+            // Block 3 — the informational plate (spec FR-6.3).
             item(key = "network-warning") { NetworkWarning() }
+            // Block 4 — add a file from the phone.
             item(key = "add-file") {
                 FlitioButton(
                     text = stringResource(R.string.add_file),
+                    icon = Icons.Rounded.Add,
                     onClick = { addFilesLauncher.launch(arrayOf("*/*")) },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            item(key = "files-title") { FilesSectionTitle() }
-
-            if (files.isEmpty()) {
-                item(key = "files-empty") { EmptyFilesState() }
-            } else {
-                items(files, key = { it.id }) { file ->
-                    FileRow(
-                        file = file,
-                        onOpen = {
-                            val intent = viewModel.openFileIntent(file)
-                            if (intent != null) {
-                                // The chooser never throws; a missing viewer is the
-                                // system's own message, not a crash.
-                                runCatching { context.startActivity(intent) }
-                            }
-                        },
-                        onHide = { viewModel.hide(file) },
-                    )
-                }
-            }
-
-            val seconds = lastActivitySeconds
-            if (seconds != null) {
-                item(key = "last-activity") { LastActivityRow(seconds) }
+            // Block 5 — the list card: title, rows (or empty state) and the
+            // «Последняя активность» footer inside one card (issue #58).
+            item(key = "files") {
+                FilesCard(
+                    files = files,
+                    lastActivitySeconds = lastActivitySeconds,
+                    onOpen = { file ->
+                        val intent = viewModel.openFileIntent(file)
+                        if (intent != null) {
+                            // The chooser never throws; a missing viewer is the
+                            // system's own message, not a crash.
+                            runCatching { context.startActivity(intent) }
+                        }
+                    },
+                    onHide = viewModel::hide,
+                )
             }
         }
     }
 }
 
-/** FR-6.3 — the honest warning, always visible (`.warning` of the page). */
+/**
+ * FR-6.3 — the honest warning, always visible (`.warning` of the page).
+ *
+ * Block 3 of issue #58: no longer a bare centred `Text` but a plate —
+ * `surfaceContainerHigh` (#F2F2F4, the page's `--surface-2`), 16 dp corners,
+ * the `i` icon on the left and the grey text beside it. #58 answer 1 keeps the
+ * plate **grey**: the mock drew it sero-blue, but no such hex exists in the
+ * spec palette and adding one was declined. `#6E6E73` on `#F2F2F4` is a 4.6:1
+ * contrast — readable.
+ */
 @Composable
 private fun NetworkWarning() {
-    Text(
-        text = stringResource(R.string.network_warning),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-    )
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .background(
+                    MaterialTheme.colorScheme.surfaceContainerHigh,
+                    MaterialTheme.shapes.medium,
+                ).padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Info,
+            // Decorative: the sentence next to it carries the meaning.
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = stringResource(R.string.network_warning),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            // The mock sets this copy on two lines; `weight` lets it wrap
+            // instead of pushing the plate sideways.
+            modifier = Modifier.weight(1f),
+        )
+    }
 }
 
 /** FR-2.4 (issue #14): a forced id regeneration has to reach the user. */
@@ -365,16 +397,4 @@ private fun LocalNetworkPermissionWarning() {
             modifier = Modifier.fillMaxWidth(),
         )
     }
-}
-
-/** «Последняя активность: N сек назад» — from ServerLifecycle, ticking in the ViewModel. */
-@Composable
-private fun LastActivityRow(seconds: Int) {
-    Text(
-        text = stringResource(R.string.last_activity, seconds),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-    )
 }

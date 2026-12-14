@@ -1,17 +1,23 @@
 <resources>
-    <string name="app_name">flitio</string>
-    <string name="server_started">flitio работает</string>
+    <!-- Название для человека — с большой буквы (issue #58). Технические
+         идентификаторы (flitio-<id>.local, com.flitio, Download/flitio/)
+         остаются строчными. -->
+    <string name="app_name">Flitio</string>
+    <!-- Только заголовок уведомления FGS: на экране вместо него status_active. -->
+    <string name="server_started">Flitio работает</string>
     <string name="notification_channel_name">Файловый сервер</string>
     <string name="notification_channel_description">Показывается, пока работает локальный файловый сервер</string>
     <string name="stop_server">Остановить</string>
+    <!-- Блок 2 макета issue #58: та же кнопка управления в состоянии простоя. -->
+    <string name="start_server">Запустить</string>
     <string name="copy_address">Копировать</string>
-    <string name="address_label">Адрес:</string>
     <string name="incoming_files">На телефон</string>
     <string name="outgoing_files">С телефона</string>
     <string name="add_file">Добавить файл с телефона</string>
     <string name="last_activity">Последняя активность: %1$d сек назад</string>
     <string name="no_files">Нет файлов</string>
-    <string name="no_files_description">Перетащите файлы с ПК или выберите файл с телефона</string>
+    <!-- Блок 5 issue #58: формулировка из макета (опечатка «Отпрпвьте» исправлена). -->
+    <string name="no_files_description">Отправьте файл с ПК</string>
     <string name="file_open">Открыть</string>
     <string name="file_share">Поделиться</string>
     <string name="file_hide">Скрыть из списка</string>
@@ -29,6 +35,8 @@
          источников взяты только: «Порт занят» (спека #1, FR-1.4),
          «Повторить»/«Скопировано» (словарь index.html, ревью PR #24),
          «На телефоне» (issue #16). -->
+    <!-- issue #58: подпись состояния Running на карточке подключения. -->
+    <string name="status_active">Активен</string>
     <string name="status_idle">Остановлен</string>
     <string name="status_starting">Запуск…</string>
     <string name="status_stopping">Остановка…</string>
