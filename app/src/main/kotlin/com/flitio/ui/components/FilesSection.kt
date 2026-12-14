@@ -221,8 +221,9 @@ internal fun FileRow(
  * `ic_warning_document` over the bold title and the grey hint, all centred.
  *
  * The illustration is the one icon of the redesign that material-icons does
- * not have — a document outline with an exclamation badge (the mock's rays
- * were dropped on the owner's review) — so it is a vector in `res/drawable`,
+ * not have — a plain document outline with a folded corner; the mock's rays
+ * and then its exclamation badge were dropped on the owner's review («просто
+ * иконку файла», «чтобы без кружка») — so it is a vector in `res/drawable`,
  * tinted with the theme's muted colour.
  */
 @Composable
