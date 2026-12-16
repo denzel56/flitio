@@ -52,6 +52,7 @@ class MainViewModelTest {
         override var isRunning = false
         override var serverStartedAtMillis = 0L
         override var lastActivityAtMillis = 0L
+        override var lastContentActivityAtMillis = 0L
         override val port = 17321
         override val addresses = TEST_ADDRESSES
 
@@ -60,6 +61,7 @@ class MainViewModelTest {
             val now = System.currentTimeMillis()
             serverStartedAtMillis = now
             lastActivityAtMillis = now
+            lastContentActivityAtMillis = now
         }
 
         override fun stop(
@@ -222,7 +224,8 @@ class MainViewModelTest {
 
         lifecycle.start()
         awaitRunning()
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        // The line ticks every 5 s (issue #41), so the drain must outlast one tick.
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(6))
         val whileRunning = viewModel.lastActivitySeconds.value
         assertNotNull("a running server must report its last activity", whileRunning)
         assertTrue(whileRunning!! >= 0)
@@ -232,7 +235,7 @@ class MainViewModelTest {
         while (System.currentTimeMillis() < deadline && lifecycle.status.value !is ServerStatus.Idle) {
             Thread.sleep(10)
         }
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(6))
         assertNull("no server → no «last activity» line", viewModel.lastActivitySeconds.value)
     }
 

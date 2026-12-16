@@ -6,6 +6,11 @@ import com.flitio.network.Addresses
 import com.flitio.storage.AppIdManager
 import com.flitio.storage.FakeFileStorage
 import com.flitio.storage.FileRepository
+import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.request.post
+import io.ktor.http.HttpHeaders
+import io.ktor.server.testing.testApplication
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -19,6 +24,10 @@ import org.robolectric.RobolectricTestRunner
  * `ServerEngine.addresses` contract (PR #23 review, issue #14): `GET /status`
  * must never advertise the bind address `0.0.0.0` (not connectable) — only the
  * real LAN IP and the `.local` name while mDNS actually advertises it.
+ *
+ * Also the two activity counters of issue #41 (variant C): `/status` polling
+ * and the static page must refresh the idle-timer counter only, never the
+ * «Last activity» one.
  */
 @RunWith(RobolectricTestRunner::class)
 class ServerEngineTest {
@@ -65,5 +74,42 @@ class ServerEngineTest {
         // covered by the smoke test on a device.
         assertEquals(17321, engine.port)
         assertFalse(engine.isRunning)
+    }
+
+    @Test
+    fun `only transfer endpoints count as content activity`() {
+        // Issue #41 (variant C): a tab polling GET /status or loading the
+        // static page must refresh the idle-timer counter only — otherwise
+        // the «Last activity» line sits at 0–1 s the whole time it is open.
+        var anyRequests = 0
+        var contentRequests = 0
+
+        testApplication {
+            application {
+                installNoStore()
+                installRequestGuard()
+                installActivityCounters(
+                    onAnyRequest = { anyRequests++ },
+                    onContentRequest = { contentRequests++ },
+                )
+            }
+
+            suspend fun get(path: String) =
+                client.get(path) { header(HttpHeaders.Host, "localhost:17321") }
+
+            get("/status")
+            assertEquals("every accepted request counts for the idle-timer", 1, anyRequests)
+            assertEquals("GET /status is not content activity", 0, contentRequests)
+
+            get("/")
+            assertEquals("the static page counts for the idle-timer too", 2, anyRequests)
+            assertEquals("the static page is not content activity", 0, contentRequests)
+
+            get("/files")
+            get("/files/deadbeef12")
+            client.post("/upload") { header(HttpHeaders.Host, "localhost:17321") }
+            assertEquals(5, anyRequests)
+            assertEquals("transfer endpoints are content activity", 3, contentRequests)
+        }
     }
 }
