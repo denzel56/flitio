@@ -4,4 +4,8 @@
          owner's artwork (docs/design/flitio-icon-folder.png, generated with
          build/icon-gen/IconGen.java). -->
     <color name="ic_launcher_background">#1749C8</color>
+    <!-- Issue #48: accent for the FGS notification `setColor` — the same hex
+         as the accent CSS variable of the page and FlitioColors.Accent
+         (spec #1); PaletteTest keeps the copies in sync. -->
+    <color name="accent">#6C8EF5</color>
 </resources>

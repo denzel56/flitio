@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Issue #48: spec #1 has no dark theme — the app is always light, so
+         this file is a deliberate copy of values/themes.xml. Night-mode
+         resource selection must never substitute different system-bar
+         appearance: the icons stay dark and the bars stay transparent over
+         the light app background whatever the system uiMode is. -->
+    <style name="Theme.Flitio" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+</resources>

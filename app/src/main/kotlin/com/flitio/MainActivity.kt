@@ -16,10 +16,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -39,6 +42,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider
@@ -96,6 +100,18 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // issue #48: edge-to-edge + explicitly dark system-bar icons. The bars
+        // are transparent (Theme.Flitio), so their icons sit on the app's light
+        // background — the auto appearance would follow the system uiMode and
+        // paint white icons over it under a system dark theme. The app is
+        // light-only (spec #1), so the appearance is forced, not detected.
+        // WindowCompat.enableEdgeToEdge (androidx.core 1.17+, resolved 1.18)
+        // replaces the SystemBarStyle overload deprecated in activity 1.14.
+        WindowCompat.enableEdgeToEdge(window)
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = true
+            isAppearanceLightNavigationBars = true
+        }
         // The start itself lives in onStart() (issue #13): it runs after every
         // onCreate, so one place covers the first open, a reopen after the
         // idle-timer stopped the server (the activity usually survives in the
@@ -238,7 +254,12 @@ fun MainScreen(
         color = MaterialTheme.colorScheme.background,
     ) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            // issue #48: edge-to-edge lets the list draw behind the transparent
+            // bars, so the safe-drawing insets keep the content out of them
+            // (criterion «контент не уезжает под системные бары»). The
+            // background Surface still paints behind the bars — only content
+            // is inset.
+            modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
             contentPadding = PaddingValues(start = 16.dp, top = 20.dp, end = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

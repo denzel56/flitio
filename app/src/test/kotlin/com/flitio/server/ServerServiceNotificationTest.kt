@@ -3,6 +3,7 @@ package com.flitio.server
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
+import androidx.core.content.ContextCompat
 import androidx.test.core.app.ApplicationProvider
 import com.flitio.R
 import org.junit.Assert.assertEquals
@@ -66,6 +67,17 @@ class ServerServiceNotificationTest {
         assertEquals(
             ServerService::class.java.name,
             sentIntent.component!!.className,
+        )
+    }
+
+    /** Issue #48: the accent behind the small icon — legible on both themes. */
+    @Test
+    fun `notification carries the palette accent color`() {
+        val notification = buildServerNotification(context, "192.168.1.42:17321")
+
+        assertEquals(
+            ContextCompat.getColor(context, R.color.accent),
+            notification.color,
         )
     }
 }

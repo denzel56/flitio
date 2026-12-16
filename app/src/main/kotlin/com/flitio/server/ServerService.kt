@@ -214,6 +214,10 @@ internal fun buildServerNotification(
         .setContentTitle(context.getString(R.string.server_started))
         .setContentText(address)
         .setSmallIcon(R.drawable.ic_stat_notification)
+        // issue #48: the accent circle behind the small icon so the entry
+        // reads in the shade on both system themes — palette `--accent`
+        // (spec #1), kept in sync by PaletteTest.
+        .setColor(context.getColor(R.color.accent))
         .setContentIntent(contentIntent)
         .addAction(Notification.Action.Builder(icon, context.getString(R.string.stop_server), stopIntent).build())
         .setOngoing(true)
