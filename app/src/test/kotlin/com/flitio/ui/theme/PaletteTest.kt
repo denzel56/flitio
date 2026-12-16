@@ -2,7 +2,10 @@ package com.flitio.ui.theme
 
 import android.app.Application
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.core.content.ContextCompat
 import androidx.test.core.app.ApplicationProvider
+import com.flitio.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Test
@@ -59,5 +62,19 @@ class PaletteTest {
                 color,
             )
         }
+    }
+
+    /**
+     * Issue #48: `colors.xml` carries the accent for the notification
+     * `setColor` — a third copy of the hex that must not drift from the
+     * palette (`--accent` / [FlitioColors.Accent]).
+     */
+    @Test
+    fun `colors xml accent matches the compose palette`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        assertEquals(
+            FlitioColors.Accent.toArgb(),
+            ContextCompat.getColor(context, R.color.accent),
+        )
     }
 }

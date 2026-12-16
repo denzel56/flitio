@@ -1,7 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Issue #48: the bars are transparent, so their icons sit on the app's
+         light background — they must be dark on every system theme (spec #1
+         has no dark theme). Fallback for paths that never reach the explicit
+         WindowInsetsController call in MainActivity. -->
     <style name="Theme.Flitio" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
     </style>
 </resources>
