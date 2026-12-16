@@ -15,6 +15,11 @@
     <string name="outgoing_files">From phone</string>
     <string name="add_file">Add file from phone</string>
     <string name="last_activity">Last activity: %1$d sec ago</string>
+    <!-- issue #41 variant C: graded «Last activity» label (polling /status
+         does not refresh it, so coarse buckets are enough). -->
+    <string name="last_activity_now">Last activity: just now</string>
+    <string name="last_activity_minutes">Last activity: %1$d min ago</string>
+    <string name="last_activity_hours">Last activity: %1$d hr ago</string>
     <string name="no_files">No files</string>
     <!-- Issue #58 block 5: the mock wording (its typo «Отпрпвьте» is fixed). -->
     <string name="no_files_description">Send a file from PC</string>

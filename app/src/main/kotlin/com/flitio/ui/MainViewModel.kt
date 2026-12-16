@@ -46,8 +46,8 @@ import java.io.File
  *   model of issue #14), so the card can never show a stale or stub address;
  * - files → [FileRepository] directly (no self-HTTP): the browser's uploads
  *   land in the same metadata store, so the list only needs a re-read;
- * - last activity → [ServerLifecycle.lastActivityAtMillis], re-read every
- *   second by the ticker below.
+ * - last activity → [ServerLifecycle.lastContentActivityAtMillis], re-read
+ *   every five seconds by the ticker below.
  *
  * Threading: every disk read/write runs on [Dispatchers.IO] under [filesMutex]
  * (one refresh at a time — no interleaved list snapshots); the StateFlows are
@@ -113,9 +113,10 @@ class MainViewModel(
     private val _lastActivitySeconds = MutableStateFlow<Int?>(null)
 
     /**
-     * Seconds since the last accepted HTTP request, or `null` while no server
-     * runs (the row is hidden then). Re-read every second, so the line ticks
-     * without polling the server.
+     * Seconds since the last *content* request (`/upload`, `/files`,
+     * `/files/{id}` — issue #41: `GET /status` polling does not count), or
+     * `null` while no server runs (the row is hidden then). Re-read every
+     * [LAST_ACTIVITY_TICK_MILLIS], so the line ticks without polling the server.
      */
     val lastActivitySeconds: StateFlow<Int?> = _lastActivitySeconds.asStateFlow()
 
@@ -143,7 +144,7 @@ class MainViewModel(
         viewModelScope.launch {
             while (isActive) {
                 _lastActivitySeconds.value =
-                    lifecycle.lastActivityAtMillis?.let { at ->
+                    lifecycle.lastContentActivityAtMillis?.let { at ->
                         ((System.currentTimeMillis() - at) / 1000).coerceAtLeast(0L).toInt()
                     }
                 delay(LAST_ACTIVITY_TICK_MILLIS)
@@ -312,8 +313,12 @@ class MainViewModel(
         /** Same period the browser page polls `GET /files` (issue #6, FR-4.2 ≤ 2 s). */
         private const val FILES_REFRESH_INTERVAL_MILLIS = 2_000L
 
-        /** One tick per second for the «Last activity» line. */
-        private const val LAST_ACTIVITY_TICK_MILLIS = 1_000L
+        /**
+         * The «Last activity» line updates every 5 s, not every second (issue
+         * #41): the row is coarse-grained by design, and a 1 s tick only
+         * re-renders text the user cannot read that fast.
+         */
+        private const val LAST_ACTIVITY_TICK_MILLIS = 5_000L
 
         /** Authority suffix of the manifest `<provider>` (matches `AndroidManifest.xml`). */
         private const val FILE_PROVIDER_SUFFIX = ".fileprovider"

@@ -113,9 +113,9 @@ internal fun FilesCard(
 /**
  * Card footer of issue #58: a hairline divider, then the clock icon and the
  * grey «Последняя активность» line, **centred** (owner's review of PR #59 —
- * this row is not left-aligned). Same string as before, only the place
- * changed. Hidden while there is no server to be active (`null`), so the
- * card never shows a stale "0 sec".
+ * this row is not left-aligned). Hidden while there is no server to be active
+ * (`null`), so the card never shows a stale "0 sec". The label itself is
+ * graded by [lastActivityLabel] (issue #41).
  */
 @Composable
 private fun FilesCardFooter(
@@ -143,13 +143,29 @@ private fun FilesCardFooter(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                text = stringResource(R.string.last_activity, lastActivitySeconds),
+                text = lastActivityLabel(lastActivitySeconds),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
 }
+
+/**
+ * The «Last activity» label with the coarse gradation of issue #41 (variant
+ * C): «только что» below 10 s, then seconds, minutes and hours. The value
+ * grows smoothly instead of flickering 0↔1 s because only content requests
+ * (`/upload`, `/files`, `/files/{id}`) refresh it — a tab polling `GET
+ * /status` never does.
+ */
+@Composable
+private fun lastActivityLabel(seconds: Int): String =
+    when {
+        seconds < 10 -> stringResource(R.string.last_activity_now)
+        seconds < 60 -> stringResource(R.string.last_activity, seconds)
+        seconds < 3_600 -> stringResource(R.string.last_activity_minutes, seconds / 60)
+        else -> stringResource(R.string.last_activity_hours, seconds / 3_600)
+    }
 
 /**
  * One row of the list (`.row` of `styles.css`): name on top, size · date and

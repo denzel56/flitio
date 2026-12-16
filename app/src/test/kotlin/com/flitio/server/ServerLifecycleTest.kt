@@ -27,6 +27,7 @@ class ServerLifecycleTest {
         override var isRunning = false
         override var serverStartedAtMillis = 0L
         override var lastActivityAtMillis = 0L
+        override var lastContentActivityAtMillis = 0L
         override val port = 17321
         override val addresses = TEST_ADDRESSES
         var failWith: ServerStartException? = null
@@ -38,6 +39,7 @@ class ServerLifecycleTest {
             val now = System.currentTimeMillis()
             serverStartedAtMillis = now
             lastActivityAtMillis = now
+            lastContentActivityAtMillis = now
         }
 
         override fun stop(

@@ -10,6 +10,7 @@ import io.ktor.server.application.call
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.EmbeddedServer
 import io.ktor.server.engine.embeddedServer
+import io.ktor.server.request.path
 import io.ktor.server.response.ApplicationSendPipeline
 import io.ktor.server.response.appendIfAbsent
 import io.ktor.server.routing.routing
@@ -48,6 +49,15 @@ class ServerEngine(
         private set
 
     /**
+     * Epoch millis of the last *content* request (issue #41, variant C) —
+     * feeds the screen line «Last activity». Unlike [lastActivityAtMillis],
+     * a `GET /status` poll or a static page load never refreshes it.
+     */
+    @Volatile
+    override var lastContentActivityAtMillis: Long = 0L
+        private set
+
+    /**
      * Start the Ktor server.
      * Non-blocking, returns immediately.
      * Throws [ServerStartException] on error (e.g., port in use).
@@ -73,6 +83,7 @@ class ServerEngine(
                 val now = System.currentTimeMillis()
                 serverStartedAtMillis = now
                 lastActivityAtMillis = now
+                lastContentActivityAtMillis = now
             } catch (e: Exception) {
                 // Check for BindException (port already in use) first, then fallback
                 if (isPortInUse(e)) {
@@ -87,20 +98,17 @@ class ServerEngine(
      * The application module: plugins in strict order, then all routes.
      *
      * Pipeline order matters (Ktor 3.x): the request guard (Host allowlist +
-     * port + Origin) and the activity counter live at the Plugins phase —
+     * port + Origin) and the activity counters live at the Plugins phase —
      * before routing at Call — so a rejected request never reaches a handler and
-     * never refreshes the idle timer, while every accepted request (including
-     * `GET /status`, FR-5.2) does.
+     * never refreshes either counter, while every accepted request does.
      */
     private fun Application.flitioModule() {
         installNoStore()
         installRequestGuard()
-        intercept(ApplicationCallPipeline.Plugins) {
-            // Registered after the guard: only accepted requests count as activity.
-            // FR-5.2 counts GET /status as activity as well — the idle-timer must not
-            // let a background tab polling /status keep the server awake forever.
-            lastActivityAtMillis = System.currentTimeMillis()
-        }
+        installActivityCounters(
+            onAnyRequest = { lastActivityAtMillis = System.currentTimeMillis() },
+            onContentRequest = { lastContentActivityAtMillis = System.currentTimeMillis() },
+        )
 
         routing {
             uploadHandler(repository)
@@ -215,3 +223,33 @@ internal fun Application.installNoStore() {
         call.response.headers.appendIfAbsent(HttpHeaders.CacheControl, "no-store")
     }
 }
+
+/**
+ * The two activity counters of issue #41 (variant C), installed at the Plugins
+ * phase — *after* [installRequestGuard], so a rejected request counts as
+ * nothing. Top-level so contract tests can install it without booting
+ * [ServerEngine] (same reason as [installNoStore]).
+ *
+ * [onAnyRequest] runs for **every** accepted request: it feeds the idle-timer
+ * and `GET /status` (FR-5.2 — a background tab polling must keep the server
+ * awake). [onContentRequest] runs for transfer endpoints only ([isContentPath]):
+ * it feeds the screen line «Last activity», which must not sit at 0–1 s just
+ * because a tab polls.
+ */
+internal fun Application.installActivityCounters(
+    onAnyRequest: () -> Unit,
+    onContentRequest: () -> Unit,
+) {
+    intercept(ApplicationCallPipeline.Plugins) {
+        onAnyRequest()
+        if (isContentPath(call.request.path())) onContentRequest()
+    }
+}
+
+/**
+ * The endpoints that count as *content* activity (issue #41, variant C): the
+ * transfer routes of spec #1. `GET /status`, the root page and the static
+ * assets are deliberately absent — they say nothing about a transfer.
+ */
+internal fun isContentPath(path: String): Boolean =
+    path == "/upload" || path == "/files" || path.startsWith("/files/")

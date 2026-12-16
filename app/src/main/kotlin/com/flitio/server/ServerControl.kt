@@ -31,6 +31,14 @@ interface StatusProvider {
 interface ServerControl : StatusProvider {
     val isRunning: Boolean
 
+    /**
+     * Epoch millis of the last *content* request (`/upload`, `/files`,
+     * `/files/{id}`) — the source of the screen line «Last activity»
+     * (issue #41, variant C). `GET /status` and the static page refresh
+     * only [StatusProvider.lastActivityAtMillis], never this counter.
+     */
+    val lastContentActivityAtMillis: Long
+
     /** Bind the port. Non-blocking; throws [ServerStartException] on failure. */
     fun start()
 

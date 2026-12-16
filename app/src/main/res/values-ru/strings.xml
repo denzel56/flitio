@@ -15,6 +15,11 @@
     <string name="outgoing_files">С телефона</string>
     <string name="add_file">Добавить файл с телефона</string>
     <string name="last_activity">Последняя активность: %1$d сек назад</string>
+    <!-- issue #41 вариант C: градация строки «Последняя активность» (опрос
+         /status её не обновляет, поэтому достаточно грубых интервалов). -->
+    <string name="last_activity_now">Последняя активность: только что</string>
+    <string name="last_activity_minutes">Последняя активность: %1$d мин назад</string>
+    <string name="last_activity_hours">Последняя активность: %1$d ч назад</string>
     <string name="no_files">Нет файлов</string>
     <!-- Блок 5 issue #58: формулировка из макета (опечатка «Отпрпвьте» исправлена). -->
     <string name="no_files_description">Отправьте файл с ПК</string>

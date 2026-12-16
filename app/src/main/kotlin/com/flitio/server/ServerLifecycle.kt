@@ -161,12 +161,21 @@ class ServerLifecycle(
 
     /**
      * Epoch millis of the last accepted HTTP request, or `null` while no
-     * server runs — the source of the screen line «Last activity: N sec ago»
-     * (issue #16). Safe from any thread: [control] is `@Volatile` and only
+     * server runs — the idle-timer input (FR-5.2: `GET /status` counts) and
+     * the `/status` payload. Safe from any thread: [control] is `@Volatile` and only
      * written on [executor]; the engine's counter is `@Volatile` too.
      */
     val lastActivityAtMillis: Long?
         get() = control?.lastActivityAtMillis
+
+    /**
+     * Epoch millis of the last *content* request (`/upload`, `/files`,
+     * `/files/{id}`), or `null` while no server runs — the source of the
+     * screen line «Last activity» (issue #41, variant C: a `GET /status`
+     * poll does not refresh it). Same threading as [lastActivityAtMillis].
+     */
+    val lastContentActivityAtMillis: Long?
+        get() = control?.lastContentActivityAtMillis
 
     /**
      * The one decision behind `MainActivity.onStart` (issue #13): start the
