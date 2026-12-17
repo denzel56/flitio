@@ -36,7 +36,7 @@ import java.io.InputStream
  * Contract:
  *  - `multipart/form-data`, a single file per request under the `file` field;
  *  - the file is streamed to the injected [FileStore] (never buffered whole in memory);
- *  - limits: file > 2 GiB → 413 `file_too_large`, no `file` field → 400 `bad_request`,
+ *  - limits: file > [FileStore.MAX_FILE_SIZE] → 413 `file_too_large`, no `file` field → 400 `bad_request`,
  *    free space below "declared size + 10%" → 507 `no_space`;
  *  - every response carries `Cache-Control: no-store`;
  *  - errors are machine-readable only: `{"error":"<snake_case>"}` plus numeric/string
@@ -55,7 +55,7 @@ import java.io.InputStream
  * @param availableBytes free bytes of the primary external storage; injected so tests
  *   can exercise the 507 paths without a real disk.
  * @param maxFileSize per-file limit; injected so tests can exercise the 413 paths
- *   without producing a 2 GiB body. Production value: [FileStore.MAX_FILE_SIZE].
+ *   without producing a 5 GiB body. Production value: [FileStore.MAX_FILE_SIZE].
  */
 fun Routing.uploadHandler(
     repository: FileStore,

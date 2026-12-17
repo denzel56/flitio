@@ -10,8 +10,9 @@ import java.io.OutputStream
  * issue #34).
  *
  * Extracted so that the repository rules — "<id>__" disk names, "(1)" collisions,
- * 2 GiB limit, hide semantics, FR-3b.5 manual-delete filtering, IS_PENDING order —
+ * per-file limit, hide semantics, FR-3b.5 manual-delete filtering, IS_PENDING order —
  * can be tested on the JVM without Robolectric's shadow MediaStore (PR #21 review).
+ * The per-file limit is [FileStore.MAX_FILE_SIZE].
  */
 interface FileStorage {
     /**

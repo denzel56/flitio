@@ -8,6 +8,7 @@
 import { text } from './i18n.js';
 import { formatEta, formatSize, formatSpeed, progressPercent } from './format.js';
 import { errorMessage, parseErrorPayload } from './errors.js';
+import { exceedsLimit, isNearLimit } from './limits.js';
 import { refreshFiles } from './files.js';
 import { connection } from './connection.js';
 
@@ -23,6 +24,9 @@ let isUploading = false;
 /** Append files to the queue and start pumping when the phone is online. */
 export function addFiles(fileList) {
   for (const file of fileList) {
+    /* Issue #42: the size is known upfront — an over-limit file becomes an
+       instant error row, no request is ever sent for it. */
+    const tooLarge = exceedsLimit(file.size, connection.maxFileSize);
     uploadQueue.push({
       fileObject: file,
       fileName: file.name,
@@ -32,9 +36,9 @@ export function addFiles(fileList) {
       speedBytesPerSecond: 0,
       sampleTime: 0,
       sampleBytes: 0,
-      state: 'waiting',
-      errorCode: null,
-      errorPayload: null,
+      state: tooLarge ? 'error' : 'waiting',
+      errorCode: tooLarge ? 'file_too_large' : null,
+      errorPayload: tooLarge ? { error: 'file_too_large', limit_bytes: connection.maxFileSize } : null,
       request: null,
       fillElement: null,
       metaElement: null,
@@ -65,6 +69,18 @@ export function pumpUploadQueue() {
 }
 
 function startUpload(item) {
+  /* Issue #42: re-check before the request exists — the limit may have
+     arrived from /status after the file was queued. */
+  if (exceedsLimit(item.fileObject.size, connection.maxFileSize)) {
+    item.state = 'error';
+    item.errorCode = 'file_too_large';
+    item.errorPayload = { error: 'file_too_large', limit_bytes: connection.maxFileSize };
+    isUploading = false;
+    renderQueue();
+    pumpUploadQueue();
+    return;
+  }
+
   item.loadedBytes = 0;
   item.speedBytesPerSecond = 0;
   item.sampleTime = 0;
@@ -223,6 +239,9 @@ function buildQueueRow(item) {
     /* filled by updateProgressDisplay below */
   } else {
     metaElement.textContent = formatSize(item.fileBytes);
+    if (item.state === 'waiting' && isNearLimit(item.fileBytes, connection.maxFileSize)) {
+      metaElement.textContent += ` · ${text('near_limit_warning')}`;
+    }
     fillElement.style.width = item.state === 'done' ? '100%' : '0%';
   }
   if (item.state !== 'uploading') {

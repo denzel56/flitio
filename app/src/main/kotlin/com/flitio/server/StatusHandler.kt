@@ -15,8 +15,13 @@ import org.json.JSONObject
  * ```
  * { "status":"running", "device":…, "port":…, "addresses":[…],
  *   "serverStartedAt":…, "lastActivityAt":…,
- *   "files":{"incoming":N,"outgoing":M}, "version":… }
+ *   "files":{"incoming":N,"outgoing":M}, "version":…,
+ *   "maxFileSize":… }
  * ```
+ *
+ * `maxFileSize` (issue #42) is [FileStore.MAX_FILE_SIZE] — the per-file upload
+ * limit in bytes; the page checks `file.size` against it *before* sending, so a
+ * too-large file fails in the queue instead of after a full upload.
  *
  * Timestamps are epoch millis (issue default). The file counts come from the
  * injected [FileStore] (issue #28 §3), port/addresses/timestamps from the
@@ -52,7 +57,8 @@ fun Routing.statusHandler(
                 .put("serverStartedAt", status.serverStartedAtMillis)
                 .put("lastActivityAt", status.lastActivityAtMillis)
                 .put("files", files)
-                .put("version", BuildConfig.VERSION_NAME),
+                .put("version", BuildConfig.VERSION_NAME)
+                .put("maxFileSize", FileStore.MAX_FILE_SIZE),
         )
     }
 }
