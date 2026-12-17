@@ -6,7 +6,8 @@
 #       → cross-site DELETE 403
 #       → upload → list → HEAD → download → sha256/diff → hide → gone from list
 #       → file still on disk in Download/flitio
-#       → dir upload into a subfolder → invalid dir 400 (issue #44)
+#       → dir upload into a subfolder → invalid dir 400 / over-deep 400
+#       → same name in another folder without a suffix (issue #44)
 #       → status → GET / page
 #       → root-relative assets /styles.css + /js/app.js → Cache-Control: no-store.
 #
@@ -192,6 +193,19 @@ printf 'form = "dir=../evil"\nform = "file=@%s;filename=evil.txt"\n' "$dir_fixtu
 code="$(curl -s -o /tmp/flitio-dir-body -w '%{http_code}' -K "$TMP/upload-evil.cfg" "$BASE/upload")"
 [ "$code" = "400" ] || fail "unsafe dir expected 400 got $code"
 grep -qF '"error":"invalid_path"' /tmp/flitio-dir-body || fail "400 body is not invalid_path JSON: $(cat /tmp/flitio-dir-body)"
+
+step "over-deep dir -> 400 path_too_long (9 levels > 8)"
+printf 'form = "dir=a/b/c/d/e/f/g/h/i"\nform = "file=@%s;filename=deep.txt"\n' "$dir_fixture" > "$TMP/upload-deep.cfg"
+code="$(curl -s -o /tmp/flitio-deep-body -w '%{http_code}' -K "$TMP/upload-deep.cfg" "$BASE/upload")"
+[ "$code" = "400" ] || fail "over-deep dir expected 400 got $code"
+grep -qF '"error":"path_too_long"' /tmp/flitio-deep-body || fail "400 body is not path_too_long JSON: $(cat /tmp/flitio-deep-body)"
+
+step "same file name in another folder gets no collision suffix (per-dir unique)"
+printf 'form = "dir=other/sub"\nform = "file=@%s;filename=dir-smoke.txt"\n' "$dir_fixture" > "$TMP/upload-dir2.cfg"
+resp="$(curl -fsS -K "$TMP/upload-dir2.cfg" "$BASE/upload")" || fail "POST /upload same name, other dir"
+name="${resp#*\"name\":\"}"
+name="${name%%\"*}"
+[ "$name" = "dir-smoke.txt" ] || fail "per-dir uniqueness broken, expected dir-smoke.txt got: $name"
 
 step "GET / serves the placeholder page"
 headers="$(curl -fsSI "$BASE/")" || fail "GET /"
