@@ -228,11 +228,11 @@ class FileRepositoryTest {
     }
 
     @Test
-    fun `FileRepository should reject file size exceeding 2 GiB limit`() {
+    fun `FileRepository should reject file size exceeding the per-file limit`() {
         val fileContent = "Test content"
 
-        // Try to save a file that's larger than 2 GiB
-        val tooLargeSize = 2L * 1024 * 1024 * 1024 + 1 // 2 GiB + 1 byte
+        // One byte past the hard limit (issue #42: 5 GiB)
+        val tooLargeSize = FileStore.MAX_FILE_SIZE + 1
 
         // The early check must fire before any insert reaches the store
         assertThrows(FileRepository.FileSaveException.FileTooLarge::class.java) {

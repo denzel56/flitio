@@ -49,7 +49,7 @@ class UploadHandlerTest {
     /** Plenty of free space unless a test injects a shortage. */
     private var available = Long.MAX_VALUE / 4
 
-    /** Small on purpose: the 413 paths must not need a 2 GiB body. */
+    /** Small on purpose: the 413 paths must not need a 5 GiB body. */
     private var maxFileSize = FileRepository.MAX_FILE_SIZE
 
     @Before

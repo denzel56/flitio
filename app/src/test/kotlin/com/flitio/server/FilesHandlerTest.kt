@@ -7,6 +7,7 @@ import com.flitio.network.Addresses
 import com.flitio.storage.AppIdManager
 import com.flitio.storage.FakeFileStorage
 import com.flitio.storage.FileRepository
+import com.flitio.storage.FileStore
 import io.ktor.client.HttpClient
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
@@ -409,6 +410,8 @@ class FilesHandlerTest {
             assertEquals(1, json.getJSONObject("files").getInt("incoming"))
             assertEquals(0, json.getJSONObject("files").getInt("outgoing"))
             assertTrue(json.getString("version").isNotEmpty())
+            // Issue #42: the page pre-checks file.size against this before sending
+            assertEquals(FileStore.MAX_FILE_SIZE, json.getLong("maxFileSize"))
         }
 
     // -------------------------------------------------------------------- Host

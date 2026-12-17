@@ -94,8 +94,8 @@ interface FileStore {
         /** Fallback MIME type when the extension is unknown (spec #1). */
         const val DEFAULT_MIME = "application/octet-stream"
 
-        /** Hard per-file limit (spec #1): 2 GiB. */
-        const val MAX_FILE_SIZE = 2L * 1024 * 1024 * 1024
+        /** Hard per-file limit (spec #1, issue #42): 5 GiB. */
+        const val MAX_FILE_SIZE = 5L * 1024 * 1024 * 1024
 
         /**
          * Spec #1 id contract: 6–32 lowercase hex chars, enforced by

@@ -12,7 +12,7 @@ import java.util.UUID
  * copy into `cacheDir/outgoing/`.
  *
  * Both allocate the id, allocate the display name (collision-free), stream the
- * bytes with the 2 GiB limit and record metadata — logic that does not belong
+ * bytes with the [FileStore.MAX_FILE_SIZE] limit and record metadata — logic that does not belong
  * to the repository facade itself. Behavior is unchanged from the pre-split
  * `FileRepository.saveFile` / `stageOutgoing`.
  */
@@ -103,7 +103,7 @@ internal class FileSaver(
 
     /**
      * Stage a file for sending to the browser (spec #4: outgoing = a copy from an
-     * OpenDocument URI into cacheDir/outgoing/). Streaming copy with the same 2 GiB limit.
+     * OpenDocument URI into cacheDir/outgoing/). Streaming copy with the same [FileStore.MAX_FILE_SIZE] limit.
      * The staged copy lives in the app cache only and is never added to the
      * visible list by anything but its metadata record.
      */

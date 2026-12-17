@@ -57,6 +57,9 @@ function pollStatus() {
 function handlePollSuccess(statusPayload) {
   const cameBackOnline = !connection.isOnline;
   connection.isOnline = true;
+  if (typeof statusPayload?.maxFileSize === 'number') {
+    connection.maxFileSize = statusPayload.maxFileSize;
+  }
   pollFailureCount = 0;
   waitingError.hidden = true;
   waitingError.textContent = '';
