@@ -8,14 +8,12 @@
 import { text } from './i18n.js';
 import { formatEta, formatSize, formatSpeed, progressPercent } from './format.js';
 import { errorMessage, parseErrorPayload } from './errors.js';
+import { exceedsLimit, isNearLimit } from './limits.js';
 import { refreshFiles } from './files.js';
 import { connection } from './connection.js';
 
 /** Progress text/speed are sampled at most twice a second (spec #1: no animation longer than 200 ms). */
 const PROGRESS_SAMPLE_MILLIS = 200;
-
-/** Files at or above this share of the limit get a pre-upload warning (issue #42). */
-const NEAR_LIMIT_RATIO = 0.9;
 
 const queueSection = document.querySelector('#queue-section');
 const queueList = document.querySelector('#queue-list');
@@ -28,7 +26,7 @@ export function addFiles(fileList) {
   for (const file of fileList) {
     /* Issue #42: the size is known upfront — an over-limit file becomes an
        instant error row, no request is ever sent for it. */
-    const tooLarge = exceedsLimit(file.size);
+    const tooLarge = exceedsLimit(file.size, connection.maxFileSize);
     uploadQueue.push({
       fileObject: file,
       fileName: file.name,
@@ -73,7 +71,7 @@ export function pumpUploadQueue() {
 function startUpload(item) {
   /* Issue #42: re-check before the request exists — the limit may have
      arrived from /status after the file was queued. */
-  if (exceedsLimit(item.fileObject.size)) {
+  if (exceedsLimit(item.fileObject.size, connection.maxFileSize)) {
     item.state = 'error';
     item.errorCode = 'file_too_large';
     item.errorPayload = { error: 'file_too_large', limit_bytes: connection.maxFileSize };
@@ -186,20 +184,6 @@ function retryUpload(item) {
   pumpUploadQueue();
 }
 
-/** True when the size is over the server limit (unknown limit → false; the server still enforces it). */
-function exceedsLimit(size) {
-  return typeof connection.maxFileSize === 'number' && size > connection.maxFileSize;
-}
-
-/** True when the size is within [NEAR_LIMIT_RATIO] of the limit (issue #42 warning). */
-function isNearLimit(size) {
-  return (
-    typeof connection.maxFileSize === 'number' &&
-    size > connection.maxFileSize * NEAR_LIMIT_RATIO &&
-    size <= connection.maxFileSize
-  );
-}
-
 function removeQueueItem(item) {
   if (item.state === 'uploading') {
     return;
@@ -255,7 +239,7 @@ function buildQueueRow(item) {
     /* filled by updateProgressDisplay below */
   } else {
     metaElement.textContent = formatSize(item.fileBytes);
-    if (item.state === 'waiting' && isNearLimit(item.fileBytes)) {
+    if (item.state === 'waiting' && isNearLimit(item.fileBytes, connection.maxFileSize)) {
       metaElement.textContent += ` · ${text('near_limit_warning')}`;
     }
     fillElement.style.width = item.state === 'done' ? '100%' : '0%';
