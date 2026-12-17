@@ -3,10 +3,10 @@
  * percent, speed and ETA (FR-3.2); states waiting → uploading → done | error.
  *
  * A folder drop (issue #44) arrives as {file, relativePath, rootName} items:
- * each file is sent with an optional `dir` multipart field (the path inside
- * Download/flitio/, the dropped root folder already stripped by
- * folder-traversal.js), and all files of one dropped folder share a summary
- * row with the aggregate progress above their individual rows.
+ * each file is sent with an optional `dir` multipart field (its path inside
+ * Download/flitio/, the dropped root folder included), and all files of one
+ * dropped folder share a summary row with the aggregate progress above their
+ * individual rows.
  *
  * The queue survives connection loss (FR-5.4): waiting items stay in place
  * while the phone is unreachable and resume after the next successful poll. */
@@ -38,15 +38,20 @@ export function addFiles(items) {
     const fileObject = fromFolder ? item.file : item;
     const relativePath = fromFolder && typeof item.relativePath === 'string' ? item.relativePath : '';
     const rootName = fromFolder && typeof item.rootName === 'string' ? item.rootName : '';
-    /* The queue shows the path inside Download/flitio/ (owner decision):
-       "Книга 1/01.mp3", while the request still sends the bare file name. */
-    const displayName = relativePath ? `${relativePath}/${fileObject.name}` : fileObject.name;
+    /* The queue row shows the path relative to the group header: under
+       «сериал» the row reads «серия1.avi», while the title attribute keeps
+       the full path inside Download/flitio/ (root folder included, owner
+       decision 2026-12-17). The request still sends the bare file name. */
+    const displayPath = pathBelowRoot(relativePath, rootName);
+    const displayName = displayPath ? `${displayPath}/${fileObject.name}` : fileObject.name;
+    const fullDisplayName = relativePath ? `${relativePath}/${fileObject.name}` : fileObject.name;
     /* Issue #42: the size is known upfront — an over-limit file becomes an
        instant error row, no request is ever sent for it. */
     const tooLarge = exceedsLimit(fileObject.size, connection.maxFileSize);
     uploadQueue.push({
       fileObject,
       fileName: displayName,
+      fileTitle: fullDisplayName,
       relativePath,
       rootName,
       fileBytes: fileObject.size,
@@ -70,6 +75,20 @@ export function addFiles(items) {
 /** Initial render; called once by app.js. */
 export function initQueue() {
   renderQueue();
+}
+
+/** The part of `relativePath` below the dropped root folder ('' when equal). */
+function pathBelowRoot(relativePath, rootName) {
+  if (!rootName) {
+    return relativePath;
+  }
+  if (relativePath === rootName) {
+    return '';
+  }
+  if (relativePath.startsWith(`${rootName}/`)) {
+    return relativePath.slice(rootName.length + 1);
+  }
+  return relativePath;
 }
 
 /** Start the next waiting file if nothing is in flight and the phone answers. */
@@ -334,7 +353,7 @@ function buildQueueRow(item) {
   const nameElement = document.createElement('span');
   nameElement.className = 'name';
   nameElement.textContent = item.fileName;
-  nameElement.title = item.fileName;
+  nameElement.title = item.fileTitle;
   const chipElement = document.createElement('span');
   chipElement.className = `chip is-${item.state}`;
   chipElement.textContent = stateLabel(item.state);

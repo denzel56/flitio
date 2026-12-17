@@ -75,7 +75,7 @@ test('plain file drops collect without a relative path', async () => {
   ]);
 });
 
-test('a dropped folder is walked recursively with the root folder stripped', async () => {
+test('a dropped folder is walked recursively with the root folder kept', async () => {
   const folder = dirEntry('Аудиокниги', [
     fileEntry('01.mp3'),
     dirEntry('Книга 1', [fileEntry('02.mp3'), dirEntry('Disc 2', [fileEntry('03.mp3')])]),
@@ -83,12 +83,13 @@ test('a dropped folder is walked recursively with the root folder stripped', asy
   const result = await collectDroppedFiles(transferOf([folder]));
 
   assert.equal(result.error, null);
-  // The dropped root itself is never part of the path (owner decision) —
-  // only the structure below it, plus the folder name for the queue summary.
+  // The dropped root IS part of the path (owner decision 2026-12-17, reversing
+  // the earlier strip): a flat folder would lose its name otherwise. `rootName`
+  // is the first segment — it powers the queue summary row.
   assert.deepEqual(shape(result), [
-    ['01.mp3', '', 'Аудиокниги'],
-    ['02.mp3', 'Книга 1', 'Аудиокниги'],
-    ['03.mp3', 'Книга 1/Disc 2', 'Аудиокниги'],
+    ['01.mp3', 'Аудиокниги', 'Аудиокниги'],
+    ['02.mp3', 'Аудиокниги/Книга 1', 'Аудиокниги'],
+    ['03.mp3', 'Аудиокниги/Книга 1/Disc 2', 'Аудиокниги'],
   ]);
 });
 
@@ -108,7 +109,7 @@ test('a folder and a loose file can be dropped together', async () => {
 
   assert.equal(result.error, null);
   assert.deepEqual(shape(result), [
-    ['in.txt', '', 'Папка'],
+    ['in.txt', 'Папка', 'Папка'],
     ['loose.txt', '', ''],
   ]);
 });

@@ -8,10 +8,10 @@
  * Pure module (no DOM access at import): node --test drives it with mocks.
  *
  * Owner decisions (issue #44):
- *  - the dropped root folder itself is NOT part of the upload path — its
- *    contents land directly in Download/flitio/ (`Аудиокниги/Книга 1/01.mp3`
- *    uploads as dir `Книга 1`); `rootName` keeps the dropped folder's name
- *    for the queue summary row only;
+ *  - the dropped root folder IS part of the upload path — dragging
+ *    `сериал/серия1.avi` uploads as dir `сериал` (owner decision 2026-12-17,
+ *    reversing the earlier "root is transparent" choice: a flat folder lost
+ *    its name otherwise); `rootName` powers the queue summary row;
  *  - at most [MAX_FILES_PER_DROP] files per drop, deeper nesting is the
  *    server's validation (FileNames.sanitizeDirPath).
  */
@@ -66,9 +66,10 @@ async function walkRoots(entries) {
       files.push({ file: await fileOf(entry), relativePath: '', rootName: '' });
     } else if (entry.isDirectory) {
       sawDirectory = true;
-      /* The dropped folder itself is transparent (owner decision): children
-         start at the flitio root, `rootName` keeps the folder for the UI. */
-      await walkDirectory(entry, '', entry.name, files, state);
+      /* The dropped folder itself is part of the path (owner decision
+         2026-12-17): children start at `<rootName>/`, not at the flitio
+         root — a flat folder keeps its name on disk. */
+      await walkDirectory(entry, entry.name, entry.name, files, state);
     }
   }
 
@@ -83,7 +84,8 @@ async function walkRoots(entries) {
 
 /**
  * Collect every file below one directory; `dirPath` is where its files land
- * relative to `Download/flitio/` ('' = root), `rootName` the dropped folder.
+ * relative to `Download/flitio/` ('' = root), `rootName` the dropped folder
+ * (the first path segment, used by the queue summary row).
  */
 async function walkDirectory(directoryEntry, dirPath, rootName, files, state) {
   const children = await readAllEntries(directoryEntry.createReader());
