@@ -91,6 +91,11 @@ export const ERROR_TEXT = {
     storage_unavailable: 'Хранилище телефона недоступно',
     internal_error: 'Ошибка на телефоне',
     network_error: 'Нет связи с телефоном',
+    folders_unsupported: 'Папки не поддерживаются этим браузером — перетащите файлы',
+    empty_folder: 'Папка пуста — нечего загружать',
+    too_many_files: 'Слишком много файлов в папке — загрузка отменена',
+    invalid_path: 'Недопустимый путь к файлу',
+    path_too_long: 'Слишком длинный путь к файлу',
     _fallback: 'Не удалось выполнить операцию',
   },
   en: {
@@ -103,6 +108,11 @@ export const ERROR_TEXT = {
     storage_unavailable: 'Phone storage unavailable',
     internal_error: 'Error on the phone',
     network_error: 'No connection to the phone',
+    folders_unsupported: 'Folders are not supported by this browser — drop files instead',
+    empty_folder: 'The folder is empty — nothing to upload',
+    too_many_files: 'Too many files in the folder — upload cancelled',
+    invalid_path: 'Invalid file path',
+    path_too_long: 'File path is too long',
     _fallback: 'Could not complete the operation',
   },
 };

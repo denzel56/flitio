@@ -23,7 +23,8 @@ import org.json.JSONObject
  * File listing and download endpoints of spec #1 (issue #11):
  *
  *  - `GET /files` — `{"incoming":[…],"outgoing":[…]}`; empty arrays, never 404;
- *    element: `id, name, size, mime, createdAt, url, direction`;
+ *    element: `id, name, dir, size, mime, createdAt, url, direction` (`dir` is
+ *    the folder inside `Download/flitio/`, '' at the root — issue #44);
  *  - `GET /files/{id}` — streaming download with mandatory `Content-Length` and
  *    RFC 6266/5987 `Content-Disposition`; `404 {"error":"not_found"}` for an id
  *    outside `^[a-f0-9]{6,32}$`, an unknown id, a hidden file or gone bytes;
@@ -44,6 +45,7 @@ fun Routing.filesHandler(repository: FileStore) {
                 JSONObject()
                     .put("id", metadata.id)
                     .put("name", metadata.name)
+                    .put("dir", metadata.dir)
                     .put("size", metadata.size)
                     .put("mime", metadata.mime.ifEmpty { FileStore.DEFAULT_MIME })
                     .put("createdAt", metadata.createdAt)

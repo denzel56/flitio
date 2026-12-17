@@ -260,6 +260,70 @@ class UploadHandlerTest {
         }
 
     @Test
+    fun `dir field before file saves into the subfolder`() =
+        startServer {
+            // Issue #44: `dir` precedes `file` — the page appends it first
+            val body =
+                concat(
+                    noteSection("dir", "Аудиокниги/Книга 1").encodeToByteArray(),
+                    fileSection("name=\"file\"; filename=\"01.mp3\"").encodeToByteArray(),
+                    "audio".toByteArray(),
+                    endBoundaryWithCrlf().encodeToByteArray(),
+                )
+
+            val response = client.upload(BOUNDARY, body)
+
+            assertEquals(200, response.status.value)
+            val json = JSONObject(response.bodyAsText())
+            val id = json.getString("id")
+            assertEquals("01.mp3", json.getString("name"))
+            val uri = repository.getFileUri(id)!!
+            assertEquals("Download/flitio/Аудиокниги/Книга 1", storage.relativePath(uri))
+            assertEquals("Аудиокниги/Книга 1", repository.getFileMetadata(id)!!.dir)
+            assertTrue(repository.getVisibleFiles().any { it.id == id })
+        }
+
+    @Test
+    fun `unsafe dir answers 400 invalid_path without reading the file`() =
+        startServer {
+            val body =
+                concat(
+                    noteSection("dir", "../outside").encodeToByteArray(),
+                    fileSection("name=\"file\"; filename=\"evil.txt\"").encodeToByteArray(),
+                    "payload".toByteArray(),
+                    endBoundaryWithCrlf().encodeToByteArray(),
+                )
+
+            val response = client.upload(BOUNDARY, body)
+
+            assertEquals(400, response.status.value)
+            val json = JSONObject(response.bodyAsText())
+            assertEquals("invalid_path", json.getString("error"))
+            // Nothing was created and no file bytes were needed
+            assertTrue(storage.allIds().isEmpty())
+            assertTrue(repository.getActiveFilesList().isEmpty())
+        }
+
+    @Test
+    fun `over-deep dir answers 400 path_too_long`() =
+        startServer {
+            val body =
+                concat(
+                    noteSection("dir", (1..9).joinToString("/") { "d$it" }).encodeToByteArray(),
+                    fileSection("name=\"file\"; filename=\"deep.txt\"").encodeToByteArray(),
+                    "payload".toByteArray(),
+                    endBoundaryWithCrlf().encodeToByteArray(),
+                )
+
+            val response = client.upload(BOUNDARY, body)
+
+            assertEquals(400, response.status.value)
+            val json = JSONObject(response.bodyAsText())
+            assertEquals("path_too_long", json.getString("error"))
+            assertTrue(storage.allIds().isEmpty())
+        }
+
+    @Test
     fun `body larger than the limit answers 413 before reading it`() =
         startServer {
             maxFileSize = 100
@@ -559,7 +623,7 @@ class UploadHandlerTest {
 
             // No silent overwrite: unique ids, collision suffixes, intact bytes (FR-3b.3)
             assertEquals(3, ids.toSet().size)
-            assertEquals(listOf("report.txt", "report (1).txt", "report (2).txt"), names)
+            assertEquals(listOf("report.txt", "report(1).txt", "report(2).txt"), names)
             contents.forEachIndexed { index, content ->
                 val uri = repository.getFileUri(ids[index])!!
                 assertArrayEquals(content, storage.contentOf(uri))

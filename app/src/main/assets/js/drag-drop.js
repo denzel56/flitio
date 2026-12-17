@@ -2,6 +2,9 @@
  * state, including the waiting screen, so queued files are never lost. */
 
 import { addFiles } from './upload-queue.js';
+import { collectDroppedFiles } from './folder-traversal.js';
+import { errorMessage } from './errors.js';
+import { showToast } from './toast.js';
 
 const dropZone = document.querySelector('#drop-zone');
 const dropOverlay = document.querySelector('#drop-overlay');
@@ -46,10 +49,18 @@ export function initDragDrop() {
     dragEvent.preventDefault();
     dragDepth = 0;
     hideDropOverlay();
-    const droppedFiles = dragEvent.dataTransfer?.files ?? null;
-    if (droppedFiles?.length) {
-      addFiles(droppedFiles);
-    }
+    /* Issue #44: folders arrive as entries, not files — collectDroppedFiles
+       reads the transfer synchronously enough for browsers that invalidate
+       DataTransferItem after the event returns. */
+    collectDroppedFiles(dragEvent.dataTransfer).then((result) => {
+      if (result.error) {
+        showToast(errorMessage(result.error, null));
+        return;
+      }
+      if (result.files.length > 0) {
+        addFiles(result.files);
+      }
+    });
   });
 }
 

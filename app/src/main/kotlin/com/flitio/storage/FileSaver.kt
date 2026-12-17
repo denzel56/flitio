@@ -8,8 +8,8 @@ import java.util.UUID
 
 /**
  * Save flows of [FileRepository] (issue #28 §4): an incoming upload into
- * `MediaStore.Downloads` at `RELATIVE_PATH=Download/flitio/` and an outgoing
- * copy into `cacheDir/outgoing/`.
+ * `MediaStore.Downloads` at `RELATIVE_PATH=Download/flitio/` (with an optional
+ * subfolder, issue #44) and an outgoing copy into `cacheDir/outgoing/`.
  *
  * Both allocate the id, allocate the display name (collision-free), stream the
  * bytes with the [FileStore.MAX_FILE_SIZE] limit and record metadata — logic that does not belong
@@ -22,13 +22,16 @@ internal class FileSaver(
     private val metadata: MetadataStore,
 ) {
     /**
-     * Save a file to the device's `Download/flitio` directory; returns the
-     * unique file id.
+     * Save a file to the device's `Download/flitio` directory (optionally into
+     * a subfolder, issue #44); returns the unique file id.
      *
      * @param contentLength declared size in bytes, or null when a streamed
      *   upload cannot know it upfront; above [maxBytes] it is rejected before
      *   any store access, unknown size is enforced while streaming.
      * @param maxBytes per-file limit; the streaming copy enforces it on actual bytes.
+     * @param dir folder inside `Download/flitio/` ('' = root); validated by
+     *   [FileNames.sanitizeDirPath] before any store access, so an unsafe path
+     *   never reaches MediaStore and never costs an upload body.
      */
     fun saveFile(
         fileName: String,
@@ -36,6 +39,7 @@ internal class FileSaver(
         inputStream: () -> InputStream,
         maxBytes: Long,
         mime: String?,
+        dir: String,
     ): String {
         // Validate the declared size before any operations — the caller can answer 413
         // without touching MediaStore at all. Unknown size (null) is enforced while streaming.
@@ -43,10 +47,14 @@ internal class FileSaver(
             throw FileRepository.FileSaveException.FileTooLarge(maxBytes)
         }
 
+        // Issue #44: reject traversal/absolute paths and over-deep or over-long
+        // paths before anything is created (throws INVALID_PATH / PATH_TOO_LONG).
+        val relativeDir = FileNames.sanitizeDirPath(dir)
+
         val id = newId()
 
         // Disk name is "<id>__<sanitized-name>" (spec #4): reserve room for the id prefix,
-        // the separator and a possible " (N)" collision suffix so the total stays ≤ 255.
+        // the separator and a possible "(N)" collision suffix so the total stays ≤ 255.
         val nameLimit =
             FileNames.MAX_FILENAME_LENGTH - id.length - FileNames.DISK_NAME_PREFIX.length - FileNames.SUFFIX_RESERVE
         val sanitizedName = FileNames.sanitize(fileName, nameLimit)
@@ -54,9 +62,10 @@ internal class FileSaver(
         // On collision add (1), (2)… instead of silently overwriting (spec #4).
         // liveIds: one existence query per saveFile — only rows that still exist
         // reserve their names, so a file deleted by the user in a file manager
-        // frees its name again (PR #21 review).
+        // frees its name again (PR #21 review). Uniqueness is per folder (issue
+        // #44): the same name in another folder never earns a suffix.
         val liveIds = storage.existingIdsInDirectory(DIRECTORY_LIKE_PATTERN)
-        val displayName = uniqueDisplayName(sanitizedName, liveIds)
+        val displayName = uniqueDisplayName(sanitizedName, relativeDir, liveIds)
         val diskName = "$id${FileNames.DISK_NAME_PREFIX}$displayName"
 
         // Insert as IS_PENDING=1, write the content, then clear the flag (Android docs:
@@ -66,7 +75,7 @@ internal class FileSaver(
         val stored =
             storage.insertPending(
                 displayName = diskName,
-                relativePath = DIRECTORY_RELATIVE_PATH,
+                relativePath = directoryPath(relativeDir),
                 size = contentLength ?: 0L,
             ) ?: throw FileRepository.FileSaveException.FileInsertFailed()
 
@@ -82,6 +91,7 @@ internal class FileSaver(
                     direction = FileStore.DIRECTION_INCOMING,
                     mime = mime?.takeIf { it.isNotBlank() } ?: MimeTypes.guess(displayName),
                     createdAt = System.currentTimeMillis(),
+                    dir = relativeDir,
                 ),
             )
             return id
@@ -157,10 +167,11 @@ internal class FileSaver(
     }
 
     /**
-     * Whether a display name is already taken by a file whose MediaStore row still
-     * exists (hidden files count: their file is still on disk; manually deleted ones
-     * free their name). [liveIds] == null (existence query failed) conservatively
-     * treats every known name as taken.
+     * Whether a display name is already taken **in the same folder** (issue
+     * #44: `Книга 1/01.mp3` and `Книга 2/01.mp3` do not collide) by a file
+     * whose MediaStore row still exists (hidden files count: their file is
+     * still on disk; manually deleted ones free their name). [liveIds] == null
+     * (existence query failed) conservatively treats every known name as taken.
      *
      * MediaStore cannot be queried by the user-visible name here: on disk every file is
      * stored as "<id>__<name>", so DISPLAY_NAME never equals the display name. The
@@ -168,18 +179,28 @@ internal class FileSaver(
      */
     private fun isDisplayNameTaken(
         displayName: String,
+        dir: String,
         liveIds: Set<Long>?,
     ): Boolean =
         metadata.activeIds().any { id ->
             val meta = metadata.get(id) ?: return@any false
-            meta.name == displayName && (liveIds == null || meta.mediaStoreId in liveIds)
+            meta.dir == dir && meta.name == displayName && (liveIds == null || meta.mediaStoreId in liveIds)
         }
 
-    /** Free display name: [baseName], or " (1)", " (2)"… on collision (spec #4). */
+    /** Free display name: [baseName], or "(1)", "(2)"… on collision (spec #4). */
     private fun uniqueDisplayName(
         baseName: String,
+        dir: String,
         liveIds: Set<Long>?,
-    ): String = FileNames.unique(baseName) { candidate -> isDisplayNameTaken(candidate, liveIds) }
+    ): String = FileNames.unique(baseName) { candidate -> isDisplayNameTaken(candidate, dir, liveIds) }
+
+    /** `Download/flitio` or `Download/flitio/<sub…>` — the MediaStore RELATIVE_PATH (issue #44). */
+    private fun directoryPath(relativeDir: String): String =
+        if (relativeDir.isEmpty()) {
+            DIRECTORY_RELATIVE_PATH
+        } else {
+            "$DIRECTORY_RELATIVE_PATH/$relativeDir"
+        }
 
     /**
      * Write file content to the store. Streams in 8 KB chunks and enforces [maxBytes]

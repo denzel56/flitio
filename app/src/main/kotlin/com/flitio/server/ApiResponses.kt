@@ -33,6 +33,8 @@ internal enum class ApiError(
     FORBIDDEN_ORIGIN(HttpStatusCode.Forbidden, "forbidden_origin"),
     BAD_REQUEST(HttpStatusCode.BadRequest, "bad_request"),
     FILE_TOO_LARGE(HttpStatusCode.PayloadTooLarge, "file_too_large"),
+    INVALID_PATH(HttpStatusCode.BadRequest, "invalid_path"),
+    PATH_TOO_LONG(HttpStatusCode.BadRequest, "path_too_long"),
     NO_SPACE(HttpStatusCode.InsufficientStorage, "no_space"),
     STORAGE_UNAVAILABLE(HttpStatusCode.InternalServerError, "storage_unavailable"),
     INTERNAL_ERROR(HttpStatusCode.InternalServerError, "internal_error"),
@@ -101,6 +103,16 @@ internal fun FileStoreException.toUploadError(
         // has no 409, and a 500 would tell the client the server is broken.
         FileErrorCode.INVALID_FILE_NAME -> {
             ApiError.BAD_REQUEST to null
+        }
+
+        // Issue #44: an unsafe or over-long `dir` field — the client names the
+        // cause instead of the generic network_error, no file bytes were read.
+        FileErrorCode.INVALID_PATH -> {
+            ApiError.INVALID_PATH to null
+        }
+
+        FileErrorCode.PATH_TOO_LONG -> {
+            ApiError.PATH_TOO_LONG to null
         }
     }
 

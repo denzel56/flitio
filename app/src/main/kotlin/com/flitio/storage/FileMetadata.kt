@@ -22,6 +22,8 @@ data class FileMetadata(
     val mime: String = "",
     /** Absolute path of the staged cache copy; null for incoming files. */
     val cachePath: String? = null,
+    /** Folder inside `Download/flitio/` ('' = root, issue #44); empty for outgoing and pre-existing records. */
+    val dir: String = "",
 ) {
     companion object {
         fun fromJson(json: String): FileMetadata? = FileMetadataJson.parse(json)
