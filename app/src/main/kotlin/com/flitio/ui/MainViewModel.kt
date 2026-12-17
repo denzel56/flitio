@@ -107,7 +107,12 @@ class MainViewModel(
 
     private val _files = MutableStateFlow<List<FileMetadata>>(emptyList())
 
-    /** Visible files of both directions — what `GET /files` serves to the browser. */
+    /**
+     * Visible **incoming** files — the screen list of issue #40
+     * («Полученные»): a staged outgoing copy never appears here, it is only
+     * for the browser, whose `GET /files` is served by
+     * [com.flitio.server.FilesHandler] straight from [FileRepository].
+     */
     val files: StateFlow<List<FileMetadata>> = _files.asStateFlow()
 
     private val _lastActivitySeconds = MutableStateFlow<Int?>(null)
@@ -302,7 +307,10 @@ class MainViewModel(
         viewModelScope.launch {
             filesMutex.withLock {
                 val visible = withContext(Dispatchers.IO) { repository.getVisibleFiles() }
-                _files.value = visible
+                // Issue #40: the screen section is «Полученные» — outgoing
+                // rows (picked on the phone) belong to the browser page only,
+                // so the filter is here, not in GET /files.
+                _files.value = visible.filter { it.direction == FileStore.DIRECTION_INCOMING }
             }
         }
     }
