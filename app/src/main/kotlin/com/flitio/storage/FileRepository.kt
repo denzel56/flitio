@@ -45,14 +45,15 @@ class FileRepository(
 
     private val saver = FileSaver(context, storage, metadata)
 
-    /** Stream a file into `Download/flitio/` — rules in [FileSaver.saveFile]. */
+    /** Stream a file into `Download/flitio/[dir]` — rules in [FileSaver.saveFile]. */
     override fun saveFile(
         fileName: String,
         contentLength: Long?,
         inputStream: () -> InputStream,
         maxBytes: Long,
         mime: String?,
-    ): String = saver.saveFile(fileName, contentLength, inputStream, maxBytes, mime)
+        dir: String,
+    ): String = saver.saveFile(fileName, contentLength, inputStream, maxBytes, mime, dir)
 
     /** Get file metadata by ID. */
     override fun getFileMetadata(id: String): FileMetadata? = metadata.get(id)
@@ -161,5 +162,11 @@ class FileRepository(
         ) : FileSaveException(FileErrorCode.FILE_TOO_LARGE)
 
         class InvalidFileName : FileSaveException(FileErrorCode.INVALID_FILE_NAME)
+
+        /** The `dir` field of `POST /upload` is unsafe (traversal/absolute) → 400. */
+        class InvalidPath : FileSaveException(FileErrorCode.INVALID_PATH)
+
+        /** The `dir` field exceeds the depth/length limits → 400. */
+        class PathTooLong : FileSaveException(FileErrorCode.PATH_TOO_LONG)
     }
 }

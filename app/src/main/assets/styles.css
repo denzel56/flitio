@@ -173,6 +173,9 @@ ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: col
   padding: 14px 16px;
 }
 .row-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+/* Queue summary of one dropped folder (issue #44): name + aggregate bar. */
+.row-group { background: var(--surface-2); }
+.row-group .name { font-weight: 600; }
 .row-bottom { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; flex-wrap: wrap; }
 .name { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .meta { font-size: 13px; color: var(--muted); }

@@ -21,6 +21,18 @@ internal object FileNames {
     /** Fallback name for a blank or degenerate input. */
     const val UNNAMED = "unnamed_file"
 
+    /** Max nesting of the `dir` field of `POST /upload` (issue #44). */
+    const val MAX_DIR_DEPTH = 8
+
+    /** Max length of the whole `dir` field, in characters (issue #44). */
+    const val MAX_DIR_LENGTH = 512
+
+    /** Max length of one directory segment after sanitization (issue #44). */
+    const val MAX_DIR_SEGMENT_LENGTH = 100
+
+    /** Windows drive-letter prefix ("C:…") — an absolute path, rejected. */
+    private val DRIVE_LETTER = Regex("""^[A-Za-z]:""")
+
     /**
      * Remove invalid characters, limit length, prevent directory traversal —
      * preserving the extension and Unicode (issue #28 §4).
@@ -68,7 +80,41 @@ internal object FileNames {
     }
 
     /**
-     * Insert " (n)" before the file extension: "report.pdf" → "report (1).pdf".
+     * Validate and sanitize the folder path of an upload (`dir` field, issue
+     * #44): '' stays '' (root), segments are sanitized like file names, and
+     * anything that could escape `Download/flitio/` or overflow the filesystem
+     * is rejected with a code — [FileErrorCode.INVALID_PATH] for traversal /
+     * absolute paths, [FileErrorCode.PATH_TOO_LONG] for depth or length.
+     *
+     * Idempotent: sanitizing an already sanitized path changes nothing, so
+     * callers may defend themselves by calling it again (FileSaver does).
+     */
+    fun sanitizeDirPath(rawPath: String): String {
+        if (rawPath.isEmpty()) {
+            return ""
+        }
+        if (rawPath.length > MAX_DIR_LENGTH) {
+            throw FileRepository.FileSaveException.PathTooLong()
+        }
+        // Absolute (POSIX or Windows drive) or containing a backslash — a
+        // dropped path is always relative and always '/'-separated.
+        if (rawPath.startsWith("/") || rawPath.contains('\\') || DRIVE_LETTER.containsMatchIn(rawPath)) {
+            throw FileRepository.FileSaveException.InvalidPath()
+        }
+        val segments = rawPath.split('/')
+        if (segments.size > MAX_DIR_DEPTH) {
+            throw FileRepository.FileSaveException.PathTooLong()
+        }
+        // Empty ("a//b"), "." and ".." segments — no traversal, ever.
+        if (segments.any { it.isEmpty() || it == "." || it == ".." }) {
+            throw FileRepository.FileSaveException.InvalidPath()
+        }
+        return segments.joinToString("/") { segment -> sanitize(segment, MAX_DIR_SEGMENT_LENGTH) }
+    }
+
+    /**
+     * Insert " (n)" before the file extension: "report.pdf" → "report(1).pdf"
+     * (no space before the suffix — owner decision, issue #44).
      * The extension is the part after the *last* dot (same rule as [sanitize]),
      * so the counter goes before ".gz", not before ".tar.gz".
      */
@@ -78,15 +124,15 @@ internal object FileNames {
     ): String {
         val dot = name.lastIndexOf('.')
         return if (dot > 0) {
-            "${name.substring(0, dot)} ($n)${name.substring(dot)}"
+            "${name.substring(0, dot)}($n)${name.substring(dot)}"
         } else {
-            "$name ($n)"
+            "$name($n)"
         }
     }
 
     /**
      * Find a free display name: [baseName] when nothing claims it, otherwise
-     * " (1)", " (2)"… up to 999 attempts; throws
+     * "(1)", "(2)"… up to 999 attempts; throws
      * [FileRepository.FileSaveException.InvalidFileName] when every candidate
      * is taken (spec #4 — never silently overwrite).
      *

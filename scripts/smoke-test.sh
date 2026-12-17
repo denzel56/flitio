@@ -5,7 +5,10 @@
 #       → wrong-port Host 403 → cross-site Origin 403 / same-origin Origin 200
 #       → cross-site DELETE 403
 #       → upload → list → HEAD → download → sha256/diff → hide → gone from list
-#       → file still on disk in Download/flitio → status → GET / page
+#       → file still on disk in Download/flitio
+#       → dir upload into a subfolder → invalid dir 400 / over-deep 400
+#       → same name in another folder without a suffix (issue #44)
+#       → status → GET / page
 #       → root-relative assets /styles.css + /js/app.js → Cache-Control: no-store.
 #
 # Requirements: adb in PATH (or ANDROID_HOME set), curl, sha256sum|shasum,
@@ -161,6 +164,48 @@ step "file still on disk in Download/flitio (FR-3b.4)"
 # argument to C:\Program Files\Git\sdcard\... on Windows.
 disk="$("$ADB" shell "ls /sdcard/Download/flitio/" 2>/dev/null | tr -d '\r')"
 printf '%s' "$disk" | grep -qF "$id" || fail "file vanished from Download/flitio after hide: $disk"
+
+step "upload into a subdirectory (dir field, issue #44)"
+printf 'flitio-dir-smoke\n' > "$TMP/dir-smoke.txt"
+dir_fixture="$TMP/dir-smoke.txt"
+if command -v cygpath >/dev/null 2>&1; then
+  dir_fixture="$(cygpath -m "$TMP/dir-smoke.txt")"
+fi
+# `dir` must be the FIRST form field: the server stops reading at `file`.
+printf 'form = "dir=smoke/sub"\nform = "file=@%s;filename=dir-smoke.txt"\n' "$dir_fixture" > "$TMP/upload-dir.cfg"
+resp="$(curl -fsS -K "$TMP/upload-dir.cfg" "$BASE/upload")" || fail "POST /upload with dir"
+dir_id="${resp#*\"id\":\"}"
+dir_id="${dir_id%%\"*}"
+[ -n "$dir_id" ] || fail "no id in dir upload response: $resp"
+printf '%s' "$dir_id" | grep -Eq '^[a-f0-9]{6,32}$' || fail "dir upload id invalid: $dir_id"
+
+files="$(curl -fsS "$BASE/files")" || fail "GET /files after dir upload"
+printf '%s' "$files" | grep -qF "$dir_id" || fail "dir-uploaded id not in list: $files"
+# Android org.json escapes "/" as "\/" — match the escaped form.
+printf '%s' "$files" | grep -qF '"dir":"smoke\/sub"' || fail "dir field missing in /files: $files"
+
+step "dir upload lands in Download/flitio/smoke/sub on disk"
+disk="$("$ADB" shell "ls /sdcard/Download/flitio/smoke/sub/" 2>/dev/null | tr -d '\r')"
+printf '%s' "$disk" | grep -qF "$dir_id" || fail "file not in the subfolder: $disk"
+
+step "unsafe dir -> 400 invalid_path (no file bytes needed)"
+printf 'form = "dir=../evil"\nform = "file=@%s;filename=evil.txt"\n' "$dir_fixture" > "$TMP/upload-evil.cfg"
+code="$(curl -s -o /tmp/flitio-dir-body -w '%{http_code}' -K "$TMP/upload-evil.cfg" "$BASE/upload")"
+[ "$code" = "400" ] || fail "unsafe dir expected 400 got $code"
+grep -qF '"error":"invalid_path"' /tmp/flitio-dir-body || fail "400 body is not invalid_path JSON: $(cat /tmp/flitio-dir-body)"
+
+step "over-deep dir -> 400 path_too_long (9 levels > 8)"
+printf 'form = "dir=a/b/c/d/e/f/g/h/i"\nform = "file=@%s;filename=deep.txt"\n' "$dir_fixture" > "$TMP/upload-deep.cfg"
+code="$(curl -s -o /tmp/flitio-deep-body -w '%{http_code}' -K "$TMP/upload-deep.cfg" "$BASE/upload")"
+[ "$code" = "400" ] || fail "over-deep dir expected 400 got $code"
+grep -qF '"error":"path_too_long"' /tmp/flitio-deep-body || fail "400 body is not path_too_long JSON: $(cat /tmp/flitio-deep-body)"
+
+step "same file name in another folder gets no collision suffix (per-dir unique)"
+printf 'form = "dir=other/sub"\nform = "file=@%s;filename=dir-smoke.txt"\n' "$dir_fixture" > "$TMP/upload-dir2.cfg"
+resp="$(curl -fsS -K "$TMP/upload-dir2.cfg" "$BASE/upload")" || fail "POST /upload same name, other dir"
+name="${resp#*\"name\":\"}"
+name="${name%%\"*}"
+[ "$name" = "dir-smoke.txt" ] || fail "per-dir uniqueness broken, expected dir-smoke.txt got: $name"
 
 step "GET / serves the placeholder page"
 headers="$(curl -fsSI "$BASE/")" || fail "GET /"

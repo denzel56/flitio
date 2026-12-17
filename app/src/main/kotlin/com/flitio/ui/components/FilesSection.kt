@@ -197,7 +197,8 @@ internal fun FileRow(
                     .padding(horizontal = 16.dp, vertical = 14.dp),
         ) {
             Text(
-                text = file.name,
+                // Full path inside Download/flitio/ for folder uploads (issue #44)
+                text = if (file.dir.isEmpty()) file.name else "${file.dir}/${file.name}",
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,

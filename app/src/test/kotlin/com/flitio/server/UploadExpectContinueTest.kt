@@ -329,6 +329,7 @@ class UploadExpectContinueTest {
             inputStream: () -> InputStream,
             maxBytes: Long,
             mime: String?,
+            dir: String,
         ): String = throw FileStoreException(FileErrorCode.FILE_INSERT_FAILED)
     }
 

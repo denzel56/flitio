@@ -35,6 +35,13 @@ import java.io.InputStream
  *
  * Contract:
  *  - `multipart/form-data`, a single file per request under the `file` field;
+ *  - optional `dir` field **before** `file` (issue #44): the folder inside
+ *    `Download/flitio/` the file belongs to; Ktor reads parts sequentially and
+ *    this handler stops at the file part, so a trailing `dir` would be drained
+ *    after the save and silently ignored — the page always appends it first.
+ *    The path is validated by `FileNames.sanitizeDirPath` inside the store
+ *    (no `..`, no absolute paths, depth ≤ 8, length ≤ 512) → 400
+ *    `invalid_path` / `path_too_long` before any byte of the file is read;
  *  - the file is streamed to the injected [FileStore] (never buffered whole in memory);
  *  - limits: file > [FileStore.MAX_FILE_SIZE] → 413 `file_too_large`, no `file` field → 400 `bad_request`,
  *    free space below "declared size + 10%" → 507 `no_space`;
@@ -104,6 +111,7 @@ fun Routing.uploadHandler(
             // repository's counter (at maxFileSize) always fires first.
             multipart = call.receiveMultipart(formFieldLimit = maxFileSize + MULTIPART_LIMIT_HEADROOM)
             var fileName = ""
+            var dir = ""
             while (true) {
                 val next = multipart.readPart() ?: break
                 // One file per request (FR-3.1): only a part named `file` is a
@@ -113,6 +121,11 @@ fun Routing.uploadHandler(
                     fileItem = next
                     fileName = itemFileName(next)
                     break
+                }
+                // Issue #44: the optional folder path must precede `file` —
+                // parts are sequential and the loop stops at the file part.
+                if (next is PartData.FormItem && next.name == DIR_FIELD) {
+                    dir = next.value
                 }
             }
 
@@ -138,6 +151,7 @@ fun Routing.uploadHandler(
                         contentLength = bodyLength?.takeIf { it <= maxFileSize },
                         inputStream = { FreeSpaceGuard(partBodyStream(item), availableBytes) },
                         maxBytes = maxFileSize,
+                        dir = dir,
                     )
                 }
 
@@ -212,6 +226,9 @@ private const val FREE_SPACE_MARGIN_PERCENT = 10L
 private const val FREE_SPACE_CHECK_INTERVAL = 16L * 1024 * 1024
 
 private const val FILE_FIELD = "file"
+
+/** Optional multipart field carrying the folder inside `Download/flitio/` (issue #44). */
+private const val DIR_FIELD = "dir"
 
 private const val TAG = "UploadHandler"
 

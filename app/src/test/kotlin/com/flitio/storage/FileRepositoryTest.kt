@@ -98,7 +98,7 @@ class FileRepositoryTest {
                 inputStream = inputStreamOf("two"),
             )
 
-        // The freed name is reused as-is — no accumulating " (1)" ghosts (PR #21 review)
+        // The freed name is reused as-is — no accumulating "(1)" ghosts (PR #21 review)
         assertEquals("free.txt", fileRepository.getFileMetadata(id2)!!.name)
     }
 
@@ -302,7 +302,8 @@ class FileRepositoryTest {
         assertNotNull(meta1)
         assertNotNull(meta2)
         assertEquals("duplicate.txt", meta1!!.name)
-        assertEquals("duplicate (1).txt", meta2!!.name)
+        // No space before the suffix — owner decision (issue #44)
+        assertEquals("duplicate(1).txt", meta2!!.name)
 
         // Both files are listed
         val visible = fileRepository.getVisibleFiles()
@@ -313,7 +314,7 @@ class FileRepositoryTest {
         val uri1 = fileRepository.getFileUri(id1)!!
         val uri2 = fileRepository.getFileUri(id2)!!
         assertEquals("${id1}__duplicate.txt", storage.displayName(uri1))
-        assertEquals("${id2}__duplicate (1).txt", storage.displayName(uri2))
+        assertEquals("${id2}__duplicate(1).txt", storage.displayName(uri2))
 
         // The first upload's content is intact — no silent overwrite
         assertArrayEquals("first".toByteArray(), storage.contentOf(uri1))
@@ -335,6 +336,86 @@ class FileRepositoryTest {
         val uri = fileRepository.getFileUri(savedId)!!
         assertEquals("${savedId}__prefixed.txt", storage.displayName(uri))
         assertEquals("Download/flitio", storage.relativePath(uri))
+    }
+
+    @Test
+    fun `upload into a subfolder keeps the structure on disk and in metadata`() {
+        val savedId =
+            fileRepository.saveFile(
+                fileName = "01.mp3",
+                contentLength = 5L,
+                inputStream = inputStreamOf("audio"),
+                dir = "Аудиокниги/Книга 1",
+            )
+
+        val uri = fileRepository.getFileUri(savedId)!!
+        assertEquals("Download/flitio/Аудиокниги/Книга 1", storage.relativePath(uri))
+        assertEquals("Аудиокниги/Книга 1", fileRepository.getFileMetadata(savedId)!!.dir)
+        assertTrue(fileRepository.getVisibleFiles().any { it.id == savedId })
+    }
+
+    @Test
+    fun `same file name in different folders does not get a suffix`() {
+        val rootId =
+            fileRepository.saveFile(
+                fileName = "01.mp3",
+                contentLength = 1L,
+                inputStream = inputStreamOf("a"),
+            )
+        val nestedId =
+            fileRepository.saveFile(
+                fileName = "01.mp3",
+                contentLength = 1L,
+                inputStream = inputStreamOf("b"),
+                dir = "Книга 2",
+            )
+
+        // Uniqueness is per folder (issue #44): no suffix across folders…
+        assertEquals("01.mp3", fileRepository.getFileMetadata(rootId)!!.name)
+        assertEquals("01.mp3", fileRepository.getFileMetadata(nestedId)!!.name)
+        assertEquals("", fileRepository.getFileMetadata(rootId)!!.dir)
+        assertEquals("Книга 2", fileRepository.getFileMetadata(nestedId)!!.dir)
+
+        // …but a real collision inside one folder still earns "(1)"
+        val secondNestedId =
+            fileRepository.saveFile(
+                fileName = "01.mp3",
+                contentLength = 1L,
+                inputStream = inputStreamOf("c"),
+                dir = "Книга 2",
+            )
+        assertEquals("01(1).mp3", fileRepository.getFileMetadata(secondNestedId)!!.name)
+    }
+
+    @Test
+    fun `unsafe dir is rejected before the store is touched`() {
+        val exception =
+            assertThrows(FileRepository.FileSaveException.InvalidPath::class.java) {
+                fileRepository.saveFile(
+                    fileName = "evil.txt",
+                    contentLength = 1L,
+                    inputStream = inputStreamOf("x"),
+                    dir = "../outside",
+                )
+            }
+        assertEquals(FileErrorCode.INVALID_PATH, exception.code)
+        assertTrue(storage.callLog.isEmpty())
+        assertTrue(fileRepository.getActiveFilesList().isEmpty())
+    }
+
+    @Test
+    fun `over-deep dir is rejected before the store is touched`() {
+        val exception =
+            assertThrows(FileRepository.FileSaveException.PathTooLong::class.java) {
+                fileRepository.saveFile(
+                    fileName = "deep.txt",
+                    contentLength = 1L,
+                    inputStream = inputStreamOf("x"),
+                    dir = (1..9).joinToString("/") { "d$it" },
+                )
+            }
+        assertEquals(FileErrorCode.PATH_TOO_LONG, exception.code)
+        assertTrue(storage.callLog.isEmpty())
     }
 
     @Test
@@ -595,10 +676,11 @@ class FileRepositoryTest {
 
     @Test
     fun `withSuffix inserts the counter before the extension`() {
-        assertEquals("report (1).pdf", FileRepository.withSuffix("report.pdf", 1))
+        // No space before the suffix — owner decision (issue #44)
+        assertEquals("report(1).pdf", FileRepository.withSuffix("report.pdf", 1))
         // Extension = the part after the LAST dot (same rule as sanitizeFileName),
         // so the counter goes before ".gz", not before ".tar.gz"
-        assertEquals("archive.tar (2).gz", FileRepository.withSuffix("archive.tar.gz", 2))
-        assertEquals("README (3)", FileRepository.withSuffix("README", 3))
+        assertEquals("archive.tar(2).gz", FileRepository.withSuffix("archive.tar.gz", 2))
+        assertEquals("README(3)", FileRepository.withSuffix("README", 3))
     }
 }

@@ -83,7 +83,10 @@ function buildFileRow(fileEntry) {
   topRow.className = 'row-top';
   const nameElement = document.createElement('span');
   nameElement.className = 'name';
-  nameElement.textContent = typeof fileEntry.name === 'string' ? fileEntry.name : '';
+  /* Issue #44: files from a folder show their path inside Download/flitio/ */
+  const dir = typeof fileEntry.dir === 'string' ? fileEntry.dir : '';
+  const baseName = typeof fileEntry.name === 'string' ? fileEntry.name : '';
+  nameElement.textContent = dir ? `${dir}/${baseName}` : baseName;
   nameElement.title = nameElement.textContent;
   topRow.appendChild(nameElement);
 

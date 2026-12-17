@@ -85,12 +85,14 @@ class FilesHandlerTest {
     private fun save(
         name: String,
         content: String,
+        dir: String = "",
     ): String {
         val bytes = content.toByteArray()
         return repository.saveFile(
             fileName = name,
             contentLength = bytes.size.toLong(),
             inputStream = { ByteArrayInputStream(bytes) },
+            dir = dir,
         )
     }
 
@@ -153,12 +155,26 @@ class FilesHandlerTest {
             val item = incoming.getJSONObject(0)
             assertEquals(id, item.getString("id"))
             assertEquals("отчёт.pdf", item.getString("name"))
+            assertEquals("", item.getString("dir"))
             assertEquals(5L, item.getLong("size"))
             assertEquals("application/pdf", item.getString("mime"))
             assertTrue(item.getLong("createdAt") > 0L)
             assertEquals("/files/$id", item.getString("url"))
             assertEquals("incoming", item.getString("direction"))
             assertEquals(0, json.getJSONArray("outgoing").length())
+        }
+
+    @Test
+    fun `GET files reports the folder of a file uploaded into a subfolder`() =
+        startServer {
+            val id = save("01.mp3", "audio", dir = "Аудиокниги/Книга 1")
+
+            val response = client.getOk("/files")
+            val json = JSONObject(response.bodyAsText())
+            val item = json.getJSONArray("incoming").getJSONObject(0)
+            assertEquals(id, item.getString("id"))
+            assertEquals("01.mp3", item.getString("name"))
+            assertEquals("Аудиокниги/Книга 1", item.getString("dir"))
         }
 
     // --------------------------------------------------------------- outgoing

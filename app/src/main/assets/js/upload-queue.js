@@ -2,6 +2,12 @@
  * processed one at a time. Per-file progress via XHR upload.onprogress with
  * percent, speed and ETA (FR-3.2); states waiting → uploading → done | error.
  *
+ * A folder drop (issue #44) arrives as {file, relativePath, rootName} items:
+ * each file is sent with an optional `dir` multipart field (its path inside
+ * Download/flitio/, the dropped root folder included), and all files of one
+ * dropped folder share a summary row with the aggregate progress above their
+ * individual rows.
+ *
  * The queue survives connection loss (FR-5.4): waiting items stay in place
  * while the phone is unreachable and resume after the next successful poll. */
 
@@ -19,19 +25,37 @@ const queueSection = document.querySelector('#queue-section');
 const queueList = document.querySelector('#queue-list');
 
 const uploadQueue = [];
+/* Summary rows of dropped folders: rootName → {fill, meta, chip, members}. */
+const groupElements = new Map();
 let isUploading = false;
 
-/** Append files to the queue and start pumping when the phone is online. */
-export function addFiles(fileList) {
-  for (const file of fileList) {
+/** Append files to the queue and start pumping when the phone is online.
+ *  Accepts plain File objects (picker) and {file, relativePath, rootName}
+ *  items from a folder drop (issue #44). */
+export function addFiles(items) {
+  for (const item of items) {
+    const fromFolder = item !== null && typeof item === 'object' && 'file' in item;
+    const fileObject = fromFolder ? item.file : item;
+    const relativePath = fromFolder && typeof item.relativePath === 'string' ? item.relativePath : '';
+    const rootName = fromFolder && typeof item.rootName === 'string' ? item.rootName : '';
+    /* The queue row shows the path relative to the group header: under
+       «сериал» the row reads «серия1.avi», while the title attribute keeps
+       the full path inside Download/flitio/ (root folder included, owner
+       decision 2026-12-17). The request still sends the bare file name. */
+    const displayPath = pathBelowRoot(relativePath, rootName);
+    const displayName = displayPath ? `${displayPath}/${fileObject.name}` : fileObject.name;
+    const fullDisplayName = relativePath ? `${relativePath}/${fileObject.name}` : fileObject.name;
     /* Issue #42: the size is known upfront — an over-limit file becomes an
        instant error row, no request is ever sent for it. */
-    const tooLarge = exceedsLimit(file.size, connection.maxFileSize);
+    const tooLarge = exceedsLimit(fileObject.size, connection.maxFileSize);
     uploadQueue.push({
-      fileObject: file,
-      fileName: file.name,
-      fileBytes: file.size,
-      totalBytes: file.size,
+      fileObject,
+      fileName: displayName,
+      fileTitle: fullDisplayName,
+      relativePath,
+      rootName,
+      fileBytes: fileObject.size,
+      totalBytes: fileObject.size,
       loadedBytes: 0,
       speedBytesPerSecond: 0,
       sampleTime: 0,
@@ -51,6 +75,20 @@ export function addFiles(fileList) {
 /** Initial render; called once by app.js. */
 export function initQueue() {
   renderQueue();
+}
+
+/** The part of `relativePath` below the dropped root folder ('' when equal). */
+function pathBelowRoot(relativePath, rootName) {
+  if (!rootName) {
+    return relativePath;
+  }
+  if (relativePath === rootName) {
+    return '';
+  }
+  if (relativePath.startsWith(`${rootName}/`)) {
+    return relativePath.slice(rootName.length + 1);
+  }
+  return relativePath;
 }
 
 /** Start the next waiting file if nothing is in flight and the phone answers. */
@@ -97,7 +135,13 @@ function startUpload(item) {
   request.onabort = () => failUpload(item, 'network_error', null);
 
   const formData = new FormData();
-  formData.append('file', item.fileObject, item.fileName);
+  /* Issue #44: `dir` must precede `file` — the server reads multipart parts
+     sequentially and stops at the file part, so a trailing `dir` would be
+     drained after the save and silently ignored. */
+  if (item.relativePath) {
+    formData.append('dir', item.relativePath);
+  }
+  formData.append('file', item.fileObject, item.fileObject.name);
   request.send(formData);
 }
 
@@ -198,9 +242,106 @@ function removeQueueItem(item) {
 function renderQueue() {
   queueSection.hidden = uploadQueue.length === 0;
   queueList.textContent = '';
+  groupElements.clear();
+
+  /* Files of one dropped folder render as one block: summary row first,
+     then its member rows (issue #44); root files keep their queue order. */
+  const groups = new Map();
   for (const item of uploadQueue) {
-    queueList.append(buildQueueRow(item));
+    if (item.rootName) {
+      if (!groups.has(item.rootName)) {
+        groups.set(item.rootName, []);
+      }
+      groups.get(item.rootName).push(item);
+    }
   }
+
+  const emittedGroups = new Set();
+  for (const item of uploadQueue) {
+    if (item.rootName) {
+      if (emittedGroups.has(item.rootName)) {
+        continue;
+      }
+      emittedGroups.add(item.rootName);
+      const members = groups.get(item.rootName);
+      queueList.append(buildGroupRow(item.rootName, members));
+      for (const member of members) {
+        queueList.append(buildQueueRow(member));
+      }
+    } else {
+      queueList.append(buildQueueRow(item));
+    }
+  }
+}
+
+/** Summary row of one dropped folder: name, aggregate bar, done/total (issue #44). */
+function buildGroupRow(rootName, members) {
+  const rowElement = document.createElement('li');
+  rowElement.className = 'row row-group';
+
+  const topRow = document.createElement('div');
+  topRow.className = 'row-top';
+  const nameElement = document.createElement('span');
+  nameElement.className = 'name';
+  nameElement.textContent = rootName;
+  nameElement.title = rootName;
+  const chipElement = document.createElement('span');
+  topRow.append(nameElement, chipElement);
+
+  const barElement = document.createElement('div');
+  barElement.className = 'bar';
+  const fillElement = document.createElement('div');
+  fillElement.className = 'fill';
+  barElement.append(fillElement);
+
+  const bottomRow = document.createElement('div');
+  bottomRow.className = 'row-bottom';
+  const metaElement = document.createElement('span');
+  metaElement.className = 'meta';
+  bottomRow.append(metaElement);
+
+  rowElement.append(topRow, barElement, bottomRow);
+  groupElements.set(rootName, { fillElement, metaElement, chipElement, members });
+  updateGroupDisplay(rootName);
+  return rowElement;
+}
+
+/** Recompute one folder summary from its member rows. */
+function updateGroupDisplay(rootName) {
+  const group = groupElements.get(rootName);
+  if (!group) {
+    return;
+  }
+  let loaded = 0;
+  let total = 0;
+  let done = 0;
+  let hasError = false;
+  let hasUploading = false;
+  for (const member of group.members) {
+    total += member.totalBytes;
+    loaded += member.state === 'done' ? member.totalBytes : member.loadedBytes;
+    if (member.state === 'done') {
+      done += 1;
+    }
+    if (member.state === 'error') {
+      hasError = true;
+    }
+    if (member.state === 'uploading') {
+      hasUploading = true;
+    }
+  }
+  const percent = progressPercent(loaded, total);
+  group.fillElement.style.width = `${percent}%`;
+  group.metaElement.textContent = `${done}/${group.members.length} · ${percent}%`;
+  const groupState = hasUploading
+    ? 'uploading'
+    : hasError
+      ? 'error'
+      : done === group.members.length
+        ? 'done'
+        : 'waiting';
+  group.chipElement.className = `chip is-${groupState}`;
+  group.chipElement.textContent = stateLabel(groupState);
 }
 
 function buildQueueRow(item) {
@@ -212,7 +353,7 @@ function buildQueueRow(item) {
   const nameElement = document.createElement('span');
   nameElement.className = 'name';
   nameElement.textContent = item.fileName;
-  nameElement.title = item.fileName;
+  nameElement.title = item.fileTitle;
   const chipElement = document.createElement('span');
   chipElement.className = `chip is-${item.state}`;
   chipElement.textContent = stateLabel(item.state);
@@ -271,6 +412,8 @@ function updateProgressDisplay(item) {
     metaParts.push(formatEta(item.totalBytes, item.loadedBytes, item.speedBytesPerSecond));
   }
   item.metaElement.textContent = metaParts.join(' · ');
+  /* The folder summary aggregates live progress too (issue #44). */
+  updateGroupDisplay(item.rootName);
 }
 
 function stateLabel(uploadState) {

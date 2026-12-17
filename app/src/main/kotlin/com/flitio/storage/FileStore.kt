@@ -38,6 +38,12 @@ enum class FileErrorCode {
 
     /** 999 name collisions — the name cannot be allocated → 400. */
     INVALID_FILE_NAME,
+
+    /** The `dir` field of `POST /upload` is not a safe relative path → 400. */
+    INVALID_PATH,
+
+    /** The `dir` field exceeds the depth/length limits → 400. */
+    PATH_TOO_LONG,
 }
 
 /**
@@ -73,8 +79,12 @@ interface FileStore {
     fun hideFile(id: String): Boolean
 
     /**
-     * Stream a file into `Download/flitio/`; returns the new id.
+     * Stream a file into `Download/flitio/[dir]`; returns the new id.
      * Throws [FileRepository.FileSaveException] (a [FileStoreException]) on failure.
+     *
+     * @param dir validated folder path inside `Download/flitio/` ('' = root,
+     *   issue #44); re-validated here so no caller can reach the store with an
+     *   unsafe path.
      */
     fun saveFile(
         fileName: String,
@@ -82,6 +92,7 @@ interface FileStore {
         inputStream: () -> InputStream,
         maxBytes: Long = MAX_FILE_SIZE,
         mime: String? = null,
+        dir: String = "",
     ): String
 
     companion object {

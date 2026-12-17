@@ -21,13 +21,14 @@ internal object FileMetadataJson {
             val createdAt = jsonObject.optLong("createdAt", 0L)
             val mime = jsonObject.optString("mime", "")
             val cachePath = jsonObject.optString("cachePath", "").ifEmpty { null }
+            val dir = jsonObject.optString("dir", "")
 
-            FileMetadata(id, name, size, hidden, mediaStoreId, direction, createdAt, mime, cachePath)
+            FileMetadata(id, name, size, hidden, mediaStoreId, direction, createdAt, mime, cachePath, dir)
         } catch (e: Exception) {
             null
         }
 
-    /** `cachePath` is omitted for incoming files (null). */
+    /** `cachePath` is omitted for incoming files (null); `dir` for root files (''). */
     fun build(metadata: FileMetadata): String {
         val jsonObject =
             JSONObject().apply {
@@ -39,6 +40,7 @@ internal object FileMetadataJson {
                 put("mime", metadata.mime)
                 put("createdAt", metadata.createdAt)
                 metadata.cachePath?.let { put("cachePath", it) }
+                metadata.dir.takeIf { it.isNotEmpty() }?.let { put("dir", it) }
             }
         return jsonObject.toString()
     }
