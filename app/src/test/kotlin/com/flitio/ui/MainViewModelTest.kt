@@ -158,17 +158,26 @@ class MainViewModelTest {
     }
 
     @Test
-    fun `picked documents are staged and appear in the list as outgoing`() {
+    fun `picked documents are staged for the browser and kept out of the screen list`() {
         val source = Uri.parse("content://com.android.providers.documents/document/photo")
         storage.registerInput(source) { "picture bytes".byteInputStream() }
 
         viewModel.addFiles(listOf(source))
-        awaitUntil(message = "the staged copy is listed") {
-            viewModel.files.value.isNotEmpty()
+        awaitUntil(message = "the copy is staged") {
+            repository.getVisibleFiles().any { it.direction == FileStore.DIRECTION_OUTGOING }
         }
 
-        val staged = viewModel.files.value.single()
-        assertEquals(FileStore.DIRECTION_OUTGOING, staged.direction)
+        // issue #40: the section is «Полученные». saveIncoming waits for a
+        // refresh that runs *after* the staging, so an unfiltered list would
+        // show both directions here — the assertion below is what catches it.
+        saveIncoming("report.txt")
+        assertEquals(
+            "the screen list holds incoming files only",
+            listOf(FileStore.DIRECTION_INCOMING),
+            viewModel.files.value.map { it.direction },
+        )
+
+        val staged = repository.getVisibleFiles().single { it.direction == FileStore.DIRECTION_OUTGOING }
         assertTrue(staged.name.isNotBlank())
         // FR-4.2: the copy lives in cacheDir/outgoing/ — that is what the browser fetches.
         assertNotNull(staged.cachePath)
@@ -192,10 +201,12 @@ class MainViewModelTest {
         val source = Uri.parse("content://com.android.providers.documents/document/note")
         storage.registerInput(source) { "note".byteInputStream() }
         viewModel.addFiles(listOf(source))
-        awaitUntil(message = "the staged copy is listed") {
-            viewModel.files.value.any { it.direction == FileStore.DIRECTION_OUTGOING }
+        // Issue #40: the screen list is incoming-only, so the staged copy is
+        // read from the repository — the same source GET /files serves.
+        awaitUntil(message = "the copy is staged") {
+            repository.getVisibleFiles().any { it.direction == FileStore.DIRECTION_OUTGOING }
         }
-        val outgoing = viewModel.files.value.first { it.direction == FileStore.DIRECTION_OUTGOING }
+        val outgoing = repository.getVisibleFiles().first { it.direction == FileStore.DIRECTION_OUTGOING }
 
         val intent =
             runCatching { chooserTarget(viewModel.openFileIntent(outgoing)) }

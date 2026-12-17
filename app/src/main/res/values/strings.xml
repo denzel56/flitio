@@ -55,8 +55,8 @@
          incoming connections from the computer are blocked by the system. -->
     <string name="local_network_permission_denied">Local network access is off — the computer cannot connect. Allow it in the app settings</string>
     <string name="open_settings">Open settings</string>
-    <!-- issue #16: the screen list title (spec #1 UI mock). -->
-    <string name="files_on_phone">On the phone</string>
+    <!-- Issue #40: the screen list is the received-files section (owner decision). -->
+    <string name="files_received">Received</string>
     <!-- File-size units of the browser dictionary (i18n.js `units`), RU + EN. -->
     <string-array name="size_units">
         <item>B</item>

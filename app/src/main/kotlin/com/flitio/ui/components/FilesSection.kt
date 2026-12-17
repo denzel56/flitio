@@ -35,11 +35,11 @@ import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Section title of the screen list — issue #16: «На телефоне». */
+/** Section title of the screen list — issue #40: «Полученные» / «Received». */
 @Composable
 internal fun FilesSectionTitle(modifier: Modifier = Modifier) {
     Text(
-        text = stringResource(R.string.files_on_phone),
+        text = stringResource(R.string.files_received),
         style = MaterialTheme.typography.titleLarge,
         color = MaterialTheme.colorScheme.onSurface,
         modifier = modifier,
@@ -64,9 +64,11 @@ internal fun FilesSectionTitle(modifier: Modifier = Modifier) {
  * virtualisation but needs a height budget (`Modifier.heightIn(max = …)`) that
  * the mock does not define — that is the missing input, not the code.
  *
- * The title stays «На телефоне» until #40 lands (owner's answer in #58):
- * #40 renames the section *and* filters it to incoming files, and renaming
- * here without the filter would label outgoing files as received.
+ * The section is **incoming-only** (issue #40, owner decision): files picked
+ * on the phone are seen in the browser (`GET /files` keeps both directions),
+ * while this card is labelled «Полученные» — so only `direction == incoming`
+ * rows may appear here. The filter lives in
+ * [com.flitio.ui.MainViewModel.files]; the HTTP contract is untouched.
  */
 @Composable
 internal fun FilesCard(
