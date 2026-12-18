@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # End-to-end smoke test for issue #11 (spec #1 HTTP API).
 #
-# Flow: adb forward → launch app → status → evil-Host 403 → allowed-Host 200
+# Flow: launch app → read the actual port from settings (issue #49) →
+#       adb forward → status → evil-Host 403 → allowed-Host 200
 #       → wrong-port Host 403 → cross-site Origin 403 / same-origin Origin 200
 #       → cross-site DELETE 403
 #       → upload → list → HEAD → download → sha256/diff → hide → gone from list
@@ -11,13 +12,17 @@
 #       → status → GET / page
 #       → root-relative assets /styles.css + /js/app.js → Cache-Control: no-store.
 #
+# The port is random per install (issue #49): it is read from the app's
+# SharedPreferences via `run-as` on a debug build; set DCONNECT_PORT to skip
+# that (e.g. for a release build, where run-as is denied).
+#
 # Requirements: adb in PATH (or ANDROID_HOME set), curl, sha256sum|shasum,
 # a device/emulator with flitio installed and unlocked.
 # Exit 0 = all checks passed, 1 = failure (first failing check is printed).
 set -uo pipefail
 
-PORT="${DCONNECT_PORT:-17321}"
-BASE="http://127.0.0.1:${PORT}"
+PORT="${DCONNECT_PORT:-}"
+BASE=""
 ADB="${ADB:-adb}"
 PKG="com.flitio"
 
@@ -40,21 +45,46 @@ sha256_of() {
   fi
 }
 
-step "adb forward tcp:${PORT}"
-"$ADB" forward "tcp:${PORT}" "tcp:${PORT}" >/dev/null || fail "adb forward (device connected?)"
+step "launch app (first try) and read the actual port from settings"
+"$ADB" shell am start -n "$PKG/.MainActivity" >/dev/null 2>&1 || true
 
-step "wait for server (launch app on first try)"
+# issue #49: the port is random per install — read it from the debug app's
+# SharedPreferences (AppIdManager, prefs file "app_id"). Re-read on every
+# wait iteration: if the saved port was busy the engine binds another one
+# and persists it (saveServerPort), so the value can change under us.
+read_port() {
+  "$ADB" shell run-as "$PKG" cat shared_prefs/app_id.xml 2>/dev/null \
+    | tr -d '\r' | sed -n 's/.*name="server_port" value="\([0-9]*\)".*/\1/p'
+}
+
+if [ -n "$PORT" ]; then
+  BASE="http://127.0.0.1:${PORT}"
+  "$ADB" forward "tcp:${PORT}" "tcp:${PORT}" >/dev/null || fail "adb forward (device connected?)"
+  echo "    port=${PORT} (DCONNECT_PORT)"
+fi
+
+step "wait for server"
 up=0
+forwarded=""
 for i in $(seq 1 30); do
-  if curl -fsS --max-time 2 "$BASE/status" >/dev/null 2>&1; then
+  if [ -z "$PORT" ]; then
+    p="$(read_port)"
+    if [ -n "$p" ] && [ "$p" != "$forwarded" ]; then
+      [ -n "$forwarded" ] && "$ADB" forward --remove "tcp:${forwarded}" >/dev/null 2>&1 || true
+      "$ADB" forward "tcp:${p}" "tcp:${p}" >/dev/null || fail "adb forward (device connected?)"
+      forwarded="$p"
+      PORT="$p"
+      BASE="http://127.0.0.1:${PORT}"
+      echo "    port=${PORT}"
+    fi
+  fi
+  if [ -n "$BASE" ] && curl -fsS --max-time 2 "$BASE/status" >/dev/null 2>&1; then
     up=1
     break
   fi
-  if [ "$i" -eq 1 ]; then
-    "$ADB" shell am start -n "$PKG/.MainActivity" >/dev/null 2>&1 || true
-  fi
   sleep 1
 done
+[ -n "$PORT" ] || fail "server_port not found in prefs (set DCONNECT_PORT to override)"
 [ "$up" -eq 1 ] || fail "server did not answer $BASE/status within 30s"
 
 step "GET /status shape"
@@ -68,13 +98,13 @@ code="$(curl -s -o /tmp/flitio-host-body -w '%{http_code}' -H 'Host: evil.com' "
 [ "$code" = "403" ] || fail "Host evil.com expected 403 got $code"
 grep -qF '"error":"forbidden_host"' /tmp/flitio-host-body || fail "403 body is not forbidden_host JSON"
 
-step "Host: flitio-ab12.local:17321 -> 200"
-code="$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: flitio-ab12.local:17321' "$BASE/status")"
-[ "$code" = "200" ] || fail "Host flitio-ab12.local:17321 expected 200 got $code"
+step "Host: flitio-ab12.local:${PORT} -> 200"
+code="$(curl -s -o /dev/null -w '%{http_code}' -H "Host: flitio-ab12.local:${PORT}" "$BASE/status")"
+[ "$code" = "200" ] || fail "Host flitio-ab12.local:${PORT} expected 200 got $code"
 
-step "Host: 192.168.1.42:17321 -> 200"
-code="$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: 192.168.1.42:17321' "$BASE/status")"
-[ "$code" = "200" ] || fail "Host 192.168.1.42:17321 expected 200 got $code"
+step "Host: 192.168.1.42:${PORT} -> 200"
+code="$(curl -s -o /dev/null -w '%{http_code}' -H "Host: 192.168.1.42:${PORT}" "$BASE/status")"
+[ "$code" = "200" ] || fail "Host 192.168.1.42:${PORT} expected 200 got $code"
 
 step "Host with missing/foreign port -> 403 forbidden_host"
 for bad_host in 'localhost' '127.0.0.1:9999' 'flitio-ab12.local:8080'; do

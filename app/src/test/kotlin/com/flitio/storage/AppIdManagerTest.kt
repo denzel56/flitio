@@ -3,6 +3,7 @@ package com.flitio.storage
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -54,6 +55,70 @@ class AppIdManagerTest {
         assertNotNull(newId)
         assertTrue(newId != originalId)
         assertEquals(4, newId.length)
+    }
+
+    @Test
+    fun `serverPort is generated once in the range and persisted across instances`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val manager1 = AppIdManager(context)
+        val port = manager1.serverPort
+
+        assertTrue("port must be in the issue #49 range", port in AppIdManager.PORT_MIN..AppIdManager.PORT_MAX)
+
+        val manager2 = AppIdManager(context)
+        assertEquals("port must survive a new instance (same launch)", port, manager2.serverPort)
+    }
+
+    @Test
+    fun `serverPort of an upgrade install (id exists, port key missing) is random, not 17321`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        // Simulate an upgrade: the id is already there, the port key is not.
+        context.getSharedPreferences("app_id", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .putString("app_id", "abcd")
+            .commit()
+
+        val port = AppIdManager(context).serverPort
+
+        assertTrue(port in AppIdManager.PORT_MIN..AppIdManager.PORT_MAX)
+        assertNotEquals(17321, port)
+    }
+
+    @Test
+    fun `resetId regenerates the port together with the id`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val manager = AppIdManager(context)
+        val oldPort = manager.serverPort
+
+        manager.resetId()
+
+        assertNotEquals("issue #49: reset changes the port too", oldPort, manager.serverPort)
+        assertTrue(manager.serverPort in AppIdManager.PORT_MIN..AppIdManager.PORT_MAX)
+    }
+
+    @Test
+    fun `saveServerPort persists the bound port for the next launch`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val manager = AppIdManager(context)
+
+        manager.saveServerPort(34567)
+
+        assertEquals(34567, AppIdManager(context).serverPort)
+        assertEquals(34567, manager.serverPort)
+    }
+
+    @Test
+    fun `nextCandidatePort stays in the range and is not persisted`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val manager = AppIdManager(context)
+        val saved = manager.serverPort
+
+        repeat(20) {
+            val candidate = manager.nextCandidatePort()
+            assertTrue(candidate in AppIdManager.PORT_MIN..AppIdManager.PORT_MAX)
+        }
+        assertEquals("candidates must never be persisted", saved, manager.serverPort)
     }
 
     @Test

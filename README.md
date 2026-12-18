@@ -15,9 +15,11 @@ bash scripts/smoke-test.sh          # e2e через adb forward + curl
 node --test "scripts/frontend/*.test.mjs"   # тесты фронтенда (Node 18+)
 ```
 
-Страница фронтенда открывается только через сервер: `adb forward tcp:17321 tcp:17321`
-→ `http://127.0.0.1:17321/` (файл `index.html` с диска не открывать — ES-модули и
-`fetch` из `file://` не работают).
+Страница фронтенда открывается только через сервер: `adb forward tcp:<PORT> tcp:<PORT>`
+→ `http://127.0.0.1:<PORT>/` — порт случайный при установке (issue #49), его видно
+в UI и в выводе `bash scripts/smoke-test.sh` (читает из prefs, либо задайте
+`DCONNECT_PORT`). Файл `index.html` с диска не открывать — ES-модули и
+`fetch` из `file://` не работают.
 
 ## Структура
 

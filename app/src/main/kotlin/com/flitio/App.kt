@@ -85,6 +85,7 @@ class App : Application() {
                     repository = fileRepository,
                     staticContent = StaticHandler(this),
                     addressSupplier = { mdnsAdvertiser.addresses.value },
+                    portStore = appIdManager,
                 )
             },
             addressSource = mdnsAdvertiser.addresses,
@@ -178,13 +179,15 @@ class App : Application() {
      * (issue #14): the `.local` target only while mDNS advertises it, then
      * `IP:port`, and the host name as a last-resort label when no interface is
      * up (the notification is built before the server reaches `Running`, so it
-     * usually shows `IP:port`).
+     * usually shows `IP:port`). The port is the saved one (issue #49) — the
+     * same the engine will bind first; after `Running` the model carries the
+     * actually bound port.
      */
     val serverAddress: String
         get() {
             val addresses = mdnsAdvertiser.addresses.value
             return addresses.localTarget
-                ?: addresses.ipPort.ifEmpty { "${appIdManager.hostName}:${BuildConfig.SERVER_PORT}" }
+                ?: addresses.ipPort.ifEmpty { "${appIdManager.hostName}:${appIdManager.serverPort}" }
         }
 
     companion object {

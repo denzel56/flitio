@@ -28,7 +28,7 @@
 | Язык / UI | Kotlin + Jetpack Compose (Material3), Android-only, без Compose Multiplatform |
 | HTTP-сервер | **Ktor Server, движок CIO, ветка 3.x** |
 | targetSdk | **37** (compileSdk 37.2 — осознанно ≥ targetSdk, PR #29; minSdk 31) |
-| Порт | `17321`, константа в `BuildConfig.SERVER_PORT` |
+| Порт | случайный `20000–40000` при первом запуске, сохраняется в `SharedPreferences` вместе с ID (issue #49); `BuildConfig.SERVER_PORT` (`17321`) — только аварийный fallback |
 | mDNS | `NsdManager` (без сторонних библиотек), имя `flitio-<id>` |
 | Хранилище | `MediaStore.Downloads` + `RELATIVE_PATH=Download/flitio/`
 | JSON | `org.json` / строки. **Без kotlinx.serialization** |
@@ -54,7 +54,7 @@
 - `./gradlew :app:lintVitalRelease` — **0 errors**, обязательное условие любого PR.
 - `./gradlew :app:testDebugUnitTest` — unit-тесты.
 - `bash scripts/smoke-test.sh` — end-to-end через `adb forward` + `curl`.
-- Страница фронтенда открывается **только через сервер**: `adb forward tcp:17321 tcp:17321` → `http://127.0.0.1:17321/`. Файл `index.html` с диска не открывать — ES-модули и `fetch` из `file://` не работают.
+- Страница фронтенда открывается **только через сервер**: `adb forward tcp:<PORT> tcp:<PORT>` → `http://127.0.0.1:<PORT>/` (порт случайный и читается из prefs — `bash scripts/smoke-test.sh` делает это сам, либо задайте `DCONNECT_PORT`). Файл `index.html` с диска не открывать — ES-модули и `fetch` из `file://` не работают.
 - Фронтенд-тесты: `node --test "scripts/frontend/*.test.mjs"` (без сборки, нужен Node 18+; glob в кавычках — каталог Node тестом не подхватывает).
 - Compose preview недоступен вне Android Studio — проверять на устройстве/эмуляторе.
 
