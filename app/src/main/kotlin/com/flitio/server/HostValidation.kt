@@ -110,11 +110,12 @@ internal fun isAllowedOrigin(
 
 /**
  * Third stage of [installRequestGuard]: the port in `Host` must be the port the
- * server actually listens on ([BuildConfig.SERVER_PORT], absent → 80 per
- * RFC 7230). Without this a `Host: 192.168.1.42:9999` + `Origin:
- * http://192.168.1.42:9999` pair would agree with each other and pass the
- * origin check (PR #23 iteration-2 review, item 2). Out-of-range or junk ports
- * (`0`, `70000`, `abc`) never match either.
+ * server actually listens on (issue #49: the engine passes the port it bound;
+ * the [BuildConfig.SERVER_PORT] default is only for contract tests and the
+ * fallback, absent → 80 per RFC 7230). Without this a `Host: 192.168.1.42:9999`
+ * + `Origin: http://192.168.1.42:9999` pair would agree with each other and
+ * pass the origin check (PR #23 iteration-2 review, item 2). Out-of-range or
+ * junk ports (`0`, `70000`, `abc`) never match either.
  */
 internal fun isExpectedPort(
     hostHeader: String?,
@@ -175,7 +176,8 @@ private fun isPrivateIpv6(host: String): Boolean {
  *     `403 forbidden_host` (spec #1 error table).
  *
  *  2. **Port match** ([isExpectedPort]): `Host` must name the port the server
- *     listens on, so a `Host`/`Origin` pair agreeing on a foreign port cannot
+ *     listens on — the one [com.flitio.server.ServerEngine] actually bound
+ *     (issue #49), so a `Host`/`Origin` pair agreeing on a foreign port cannot
  *     slip through stage 1 + 3. `403 forbidden_host`.
  *
  *  3. **Cross-origin check** (R4): `Host` alone does not stop DNS-rebinding —
@@ -191,6 +193,9 @@ private fun isPrivateIpv6(host: String): Boolean {
  * after the `403` answer, exactly like Ktor's own `verifyHostHeader`. Rejected
  * requests do not refresh the activity counter registered after this
  * interceptor (see [ServerEngine]).
+ *
+ * [port] defaults to `BuildConfig.SERVER_PORT` only for contract tests that
+ * pin `Host: …:17321`; the engine passes the port it actually bound (#49).
  */
 internal fun Application.installRequestGuard(port: Int = BuildConfig.SERVER_PORT) {
     intercept(ApplicationCallPipeline.Plugins) {

@@ -66,7 +66,7 @@ private const val COPIED_LABEL_MILLIS = 1_500L
  * green and was 1.27:1 on #A8D5A2 — unreadable either way. The green of the
  * state is carried by the indicator disc instead.
  *
- * The large line carries **the port** — `flitio-<id>.local:17321` (#54: an
+ * The large line carries **the port** — `flitio-<id>.local:<port>` (#54: an
  * address without a port does not open), and copy takes `http://` + that same
  * string, so whatever is copied always opens. It is `headlineSmall` (24 sp)
  * with `maxLines = 1` — one line, as the owner asked: the id is a fixed 4

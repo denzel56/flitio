@@ -26,6 +26,10 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "1.0"
+        // Аварийный fallback (issue #49): фактический порт — случайный из
+        // 20000..40000, сохраняется в SharedPreferences (AppIdManager.serverPort).
+        // Константа остаётся только для: (1) последней попытки bind, если весь
+        // диапазон занят, (2) дефолта installRequestGuard в contract-тестах.
         buildConfigField("int", "SERVER_PORT", "17321")
     }
 

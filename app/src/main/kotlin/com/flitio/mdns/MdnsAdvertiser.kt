@@ -5,7 +5,6 @@ import android.net.nsd.NsdServiceInfo
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.util.Log
-import com.flitio.BuildConfig
 import com.flitio.network.Addresses
 import com.flitio.network.NetworkMonitor
 import com.flitio.network.WifiState
@@ -68,7 +67,7 @@ class MdnsAdvertiser(
     private val lock = Any()
 
     private var started = false
-    private var port: Int = BuildConfig.SERVER_PORT
+    private var port: Int = idManager.serverPort
     private var wifiIp: String? = null
     private var phase = Phase.IDLE
     private var registrationListener: NsdManager.RegistrationListener? = null
@@ -79,15 +78,15 @@ class MdnsAdvertiser(
     private var conflictRetried = false
     private var cancelAfterRegister = false
 
-    private val _addresses = MutableStateFlow(Addresses(localName = null, ipv4 = "", port = BuildConfig.SERVER_PORT))
+    private val _addresses = MutableStateFlow(Addresses(localName = null, ipv4 = "", port = idManager.serverPort))
 
     /**
      * The single address model (issue #14): live, updated on every Wi-Fi/IP
      * change, mDNS registration result and id regeneration. `localName` is
      * null until the `.local` name actually resolves.
      *
-     * While no server runs (`Idle`/`Error`) the port stays the configured
-     * [BuildConfig.SERVER_PORT] — the port a start would bind; in that state
+     * While no server runs (`Idle`/`Error`) the port stays the saved one
+     * (issue #49 — the port a start would bind first); in that state
      * `GET /status` is not served at all, and the UI keeps addresses hidden
      * (FR-1.4), so no consumer can see a port nobody listens on. `start(port)`
      * replaces it with the port the engine actually bound.

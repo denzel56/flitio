@@ -3,6 +3,7 @@ package com.flitio.server
 import com.flitio.BuildConfig
 import com.flitio.network.Addresses
 import com.flitio.storage.FileStore
+import com.flitio.storage.ServerPortStore
 import io.ktor.http.HttpHeaders
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationCallPipeline
@@ -23,18 +24,23 @@ import java.net.BindException
  * Ktor CIO engine (issue #3): routes and plugins only — it creates no storage
  * dependencies itself (issue #28 §3). Everything it needs is injected:
  * [repository] (the `FileStore` interface, implemented by `FileRepository`),
- * [staticContent] and [addressSupplier] for `GET /status`. Implements
- * [ServerControl] so [ServerLifecycle] drives it through the interface.
+ * [staticContent], [addressSupplier] for `GET /status` and [portStore] for the
+ * port choice (issue #49). Implements [ServerControl] so [ServerLifecycle]
+ * drives it through the interface.
  */
 class ServerEngine(
     private val repository: FileStore,
     private val staticContent: StaticHandler,
     private val addressSupplier: () -> Addresses,
+    private val portStore: ServerPortStore,
 ) : ServerControl {
     @Volatile private var server: EmbeddedServer<*, *>? = null
 
-    /** The port the engine really bound; the configured one until [start] resolves it. */
-    @Volatile private var boundPort: Int = BuildConfig.SERVER_PORT
+    /**
+     * The port the engine really bound; the saved port (issue #49) until
+     * [start] resolves the actual one.
+     */
+    @Volatile private var boundPort: Int = portStore.serverPort
 
     private val lock = Any()
 
@@ -60,7 +66,13 @@ class ServerEngine(
     /**
      * Start the Ktor server.
      * Non-blocking, returns immediately.
-     * Throws [ServerStartException] on error (e.g., port in use).
+     *
+     * Issue #49: the port is not fixed — [start] walks [portCandidates]
+     * (the saved port first, then fresh randoms from the range, then the
+     * `BuildConfig.SERVER_PORT` fallback), binds the first free one and
+     * persists it via [ServerPortStore.saveServerPort] so the address stays
+     * stable across launches. Every candidate busy → [ServerStartException.PortInUse].
+     * Throws [ServerStartException] on any error.
      */
     override fun start() {
         synchronized(lock) {
@@ -68,43 +80,73 @@ class ServerEngine(
                 throw ServerStartException.ServerAlreadyRunning()
             }
 
-            try {
-                val started =
-                    embeddedServer(
-                        factory = CIO,
-                        port = BuildConfig.SERVER_PORT,
-                        host = "0.0.0.0",
-                        module = { flitioModule() },
-                    ).start(wait = false)
-                server = started
-                // The bind is done by now (CIO completes the connectors before
-                // startupJob, which start() awaits), so the resolved port is ready.
-                boundPort = resolveBoundPort(started)
-                val now = System.currentTimeMillis()
-                serverStartedAtMillis = now
-                lastActivityAtMillis = now
-                lastContentActivityAtMillis = now
-            } catch (e: Exception) {
-                // Check for BindException (port already in use) first, then fallback
-                if (isPortInUse(e)) {
-                    throw ServerStartException.PortInUse(e)
+            var lastBind: Exception? = null
+            for (candidate in portCandidates()) {
+                try {
+                    val started =
+                        embeddedServer(
+                            factory = CIO,
+                            port = candidate,
+                            host = "0.0.0.0",
+                            module = { flitioModule(candidate) },
+                        ).start(wait = false)
+                    server = started
+                    // The bind is done by now (CIO completes the connectors before
+                    // startupJob, which start() awaits), so the resolved port is ready.
+                    boundPort = resolveBoundPort(started, candidate)
+                    if (boundPort != portStore.serverPort && boundPort != BuildConfig.SERVER_PORT) {
+                        // A busy saved port was replaced by a free range candidate —
+                        // persist it so the next launch starts from the working port.
+                        // The 17321 fallback is never persisted: it is emergency-only.
+                        portStore.saveServerPort(boundPort)
+                    }
+                    val now = System.currentTimeMillis()
+                    serverStartedAtMillis = now
+                    lastActivityAtMillis = now
+                    lastContentActivityAtMillis = now
+                    return
+                } catch (e: Exception) {
+                    // Check for BindException (port already in use) first, then fallback
+                    if (isPortInUse(e)) {
+                        lastBind = e
+                        continue
+                    }
+                    throw ServerStartException.Unknown(e)
                 }
-                throw ServerStartException.Unknown(e)
             }
+            throw ServerStartException.PortInUse(lastBind)
         }
     }
 
     /**
+     * The ports to try, in order (issue #49, owner algorithm 2026-12-17):
+     * the saved port, then [PORT_BIND_ATTEMPTS] distinct random candidates
+     * from the range, then the `BuildConfig.SERVER_PORT` fallback (never
+     * tried twice). `internal` for [ServerEngineTest].
+     */
+    internal fun portCandidates(): List<Int> {
+        val candidates = mutableListOf(portStore.serverPort)
+        while (candidates.size < 1 + PORT_BIND_ATTEMPTS) {
+            val next = portStore.nextCandidatePort()
+            if (next !in candidates) candidates += next
+        }
+        if (BuildConfig.SERVER_PORT !in candidates) candidates += BuildConfig.SERVER_PORT
+        return candidates
+    }
+
+    /**
      * The application module: plugins in strict order, then all routes.
+     * [port] is the candidate this engine instance is binding (issue #49):
+     * the request guard pins `Host` to it, not to a compile-time constant.
      *
      * Pipeline order matters (Ktor 3.x): the request guard (Host allowlist +
      * port + Origin) and the activity counters live at the Plugins phase —
      * before routing at Call — so a rejected request never reaches a handler and
      * never refreshes either counter, while every accepted request does.
      */
-    private fun Application.flitioModule() {
+    private fun Application.flitioModule(port: Int) {
         installNoStore()
-        installRequestGuard()
+        installRequestGuard(port)
         installActivityCounters(
             onAnyRequest = { lastActivityAtMillis = System.currentTimeMillis() },
             onContentRequest = { lastContentActivityAtMillis = System.currentTimeMillis() },
@@ -152,9 +194,13 @@ class ServerEngine(
      * completes the resolved connectors *before* `startupJob`. The timeout
      * additionally bounds the pathological case so a Ktor regression can never
      * wedge the lifecycle queue; on timeout, a non-positive port or any
-     * exception the configured port is reported — which is what we bound.
+     * exception the candidate port we bound is reported — never a foreign
+     * constant (issue #49: the fallback must be the port actually attempted).
      */
-    private fun resolveBoundPort(started: EmbeddedServer<*, *>): Int =
+    private fun resolveBoundPort(
+        started: EmbeddedServer<*, *>,
+        candidate: Int,
+    ): Int =
         try {
             runBlocking {
                 withTimeoutOrNull(PORT_RESOLVE_TIMEOUT_MILLIS) {
@@ -164,9 +210,9 @@ class ServerEngine(
                         ?.port
                 }
             }?.takeIf { it > 0 }
-                ?: BuildConfig.SERVER_PORT
+                ?: candidate
         } catch (e: Exception) {
-            BuildConfig.SERVER_PORT
+            candidate
         }
 
     /**
@@ -211,6 +257,13 @@ class ServerEngine(
  * keeps a hypothetical Ktor regression from stalling the lifecycle thread.
  */
 private const val PORT_RESOLVE_TIMEOUT_MILLIS = 1_000L
+
+/**
+ * Random range candidates tried after the saved port when it is busy
+ * (issue #49, owner: «N раз, например 10»). The `BuildConfig.SERVER_PORT`
+ * fallback is tried once more after these and is never persisted.
+ */
+private const val PORT_BIND_ATTEMPTS = 10
 
 /**
  * `Cache-Control: no-store` on every response (spec #1): set at the start of the

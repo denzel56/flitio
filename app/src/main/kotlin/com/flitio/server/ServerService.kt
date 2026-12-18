@@ -115,6 +115,15 @@ open class ServerService : Service() {
         when {
             status is ServerStatus.Running -> {
                 sawRunning = true
+                // Issue #49: the notification was built in onStartCommand, before
+                // the engine bound its port — a busy saved port means the engine
+                // picked and persisted another one, so the address must be
+                // refreshed here or the notification would advertise a port
+                // nobody listens on. Re-posting the same id updates in place;
+                // App's listener (registered first) has already fed the bound
+                // port into the mDNS address model this reads.
+                getSystemService(NotificationManager::class.java)
+                    .notify(NOTIFICATION_ID, buildServerNotification(this, (application as App).serverAddress))
             }
 
             status is ServerStatus.Idle && sawRunning && serverLifecycle.status.value is ServerStatus.Idle -> {

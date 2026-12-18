@@ -44,6 +44,7 @@ class ServerEngineTest {
                 repository = FileRepository(context, appIdManager, FakeFileStorage()),
                 staticContent = StaticHandler(context),
                 addressSupplier = { Addresses(localName = appIdManager.hostName, ipv4 = "192.168.1.10", port = 17321) },
+                portStore = appIdManager,
             )
     }
 
@@ -68,12 +69,32 @@ class ServerEngineTest {
     }
 
     @Test
-    fun `port reports the bound port (configured while stopped)`() {
-        // Not running → the configured port; after start() the engine resolves
-        // the connector's port (issue #14) — that path needs a real bind and is
-        // covered by the smoke test on a device.
-        assertEquals(17321, engine.port)
+    fun `port reports the bound port (saved while stopped)`() {
+        // Not running → the saved port (issue #49); after start() the engine
+        // resolves the connector's port (issue #14) — that path needs a real
+        // bind and is covered by the smoke test on a device.
+        assertEquals(appIdManager.serverPort, engine.port)
         assertFalse(engine.isRunning)
+    }
+
+    @Test
+    fun `port candidates start with the saved port, carry range randoms and end with the fallback`() {
+        val candidates = engine.portCandidates()
+
+        assertEquals("saved port first", appIdManager.serverPort, candidates.first())
+        assertEquals(
+            "saved + 10 randoms + fallback (issue #49)",
+            1 + 10 + 1,
+            candidates.size,
+        )
+        assertEquals("distinct candidates only", candidates.distinct().size, candidates.size)
+        assertEquals("17321 fallback is last and never persisted", 17321, candidates.last())
+        for (candidate in candidates.dropLast(1)) {
+            assertTrue(
+                "range candidate out of bounds: $candidate",
+                candidate in AppIdManager.PORT_MIN..AppIdManager.PORT_MAX,
+            )
+        }
     }
 
     @Test
