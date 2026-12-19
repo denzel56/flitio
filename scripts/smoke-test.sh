@@ -202,7 +202,10 @@ printf '%s' "$headers" | grep -qi '^HTTP/.* 200' || fail "HEAD status not 200: $
 printf '%s' "$headers" | grep -qi '^content-length:' || fail "HEAD missing Content-Length: $headers"
 printf '%s' "$headers" | grep -qi '^content-disposition:' || fail "HEAD missing Content-Disposition: $headers"
 printf '%s' "$headers" | grep -qi '^cache-control: no-store' || fail "HEAD missing Cache-Control: no-store: $headers"
-body="$(curl -fsS -X HEAD "$BASE/files/$id")"
+# `curl -X HEAD` (unlike -I) waits for the Content-Length body that a HEAD
+# never sends, so curl always ends with exit 56 "Failure when receiving data"
+# once the server closes — expected here; only the (empty) body matters.
+body="$(curl -fsS -X HEAD "$BASE/files/$id" 2>/dev/null)"
 [ -z "$body" ] || fail "HEAD returned a body: $body"
 
 step "download and sha256/diff"
@@ -234,13 +237,18 @@ disk="$("$ADB" shell "ls /sdcard/Download/flitio/" 2>/dev/null | tr -d '\r')"
 printf '%s' "$disk" | grep -qF "$id" || fail "file vanished from Download/flitio after hide: $disk"
 
 step "upload into a subdirectory (dir field, issue #44)"
-printf 'flitio-dir-smoke\n' > "$TMP/dir-smoke.txt"
-dir_fixture="$TMP/dir-smoke.txt"
+# The fixture name is unique per run: the per-dir uniqueness check below must
+# collide with *this run's* file only — a leftover from a previous run would
+# (correctly!) get a "(1)" suffix and fail the expectation, which made the
+# script pass only on a clean Download/flitio.
+dir_name="dir-smoke-$(date +%s).txt"
+printf 'flitio-dir-smoke\n' > "$TMP/$dir_name"
+dir_fixture="$TMP/$dir_name"
 if command -v cygpath >/dev/null 2>&1; then
-  dir_fixture="$(cygpath -m "$TMP/dir-smoke.txt")"
+  dir_fixture="$(cygpath -m "$TMP/$dir_name")"
 fi
 # `dir` must be the FIRST form field: the server stops reading at `file`.
-printf 'form = "dir=smoke/sub"\nform = "file=@%s;filename=dir-smoke.txt"\n' "$dir_fixture" > "$TMP/upload-dir.cfg"
+printf 'form = "dir=smoke/sub"\nform = "file=@%s;filename=%s"\n' "$dir_fixture" "$dir_name" > "$TMP/upload-dir.cfg"
 resp="$(curl -fsS -K "$TMP/upload-dir.cfg" "$BASE/upload")" || fail "POST /upload with dir"
 dir_id="${resp#*\"id\":\"}"
 dir_id="${dir_id%%\"*}"
@@ -269,11 +277,11 @@ code="$(curl -s -o /tmp/flitio-deep-body -w '%{http_code}' -K "$TMP/upload-deep.
 grep -qF '"error":"path_too_long"' /tmp/flitio-deep-body || fail "400 body is not path_too_long JSON: $(cat /tmp/flitio-deep-body)"
 
 step "same file name in another folder gets no collision suffix (per-dir unique)"
-printf 'form = "dir=other/sub"\nform = "file=@%s;filename=dir-smoke.txt"\n' "$dir_fixture" > "$TMP/upload-dir2.cfg"
+printf 'form = "dir=other/sub"\nform = "file=@%s;filename=%s"\n' "$dir_fixture" "$dir_name" > "$TMP/upload-dir2.cfg"
 resp="$(curl -fsS -K "$TMP/upload-dir2.cfg" "$BASE/upload")" || fail "POST /upload same name, other dir"
 name="${resp#*\"name\":\"}"
 name="${name%%\"*}"
-[ "$name" = "dir-smoke.txt" ] || fail "per-dir uniqueness broken, expected dir-smoke.txt got: $name"
+[ "$name" = "$dir_name" ] || fail "per-dir uniqueness broken, expected $dir_name got: $name"
 
 step "GET / serves the placeholder page"
 headers="$(curl -fsSI "$BASE/")" || fail "GET /"

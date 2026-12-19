@@ -49,8 +49,11 @@ internal object SelfSignedCertificate {
         val algorithm = sha256WithEcdsa()
         val tbs =
             sequence(
-                // [0] EXPLICIT version v3 (2)
-                explicit(0, integer(BigInteger.TWO)),
+                // [0] EXPLICIT version v3 (2). valueOf, not BigInteger.TWO:
+                // TWO is a Java 9 field absent from Android API 31's
+                // java.math.BigInteger (NoSuchFieldError on the target device
+                // — compileSdk 37 hides the gap, JVM tests cannot see it).
+                explicit(0, integer(BigInteger.valueOf(2))),
                 integer(serial),
                 algorithm,
                 name(commonName),
