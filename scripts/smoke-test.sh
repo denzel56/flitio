@@ -50,6 +50,11 @@ step() { echo "--- $*"; }
 # inside bypasses the shadow for the real executable.
 curl() { command curl -k "$@"; }
 
+# The certificate fingerprint step below reads files/tls_cert.pem through
+# run-as — the same debug-build constraint as the port read: on a release
+# build the step prints a skip note instead of failing (set DCONNECT_PORT
+# there, as documented in the header).
+
 sha256_of() {
   if command -v sha256sum >/dev/null 2>&1; then
     sha256sum "$1" | cut -d' ' -f1
@@ -160,12 +165,15 @@ step "TLS certificate: self-signed, offered by the server, matches the saved one
 # (debug build, same constraint as the port read above).
 if command -v openssl >/dev/null 2>&1; then
   "$ADB" shell run-as "$PKG" cat files/tls_cert.pem 2>/dev/null | tr -d '\r' > "$TMP/saved-cert.pem" || true
-  [ -s "$TMP/saved-cert.pem" ] || fail "no saved certificate at files/tls_cert.pem (run-as cat failed?)"
-  saved_fp="$(openssl x509 -in "$TMP/saved-cert.pem" -noout -fingerprint -sha256)" || fail "saved certificate does not parse"
-  served_fp="$(echo | openssl s_client -connect "127.0.0.1:${PORT}" 2>/dev/null | openssl x509 -noout -fingerprint -sha256)" || true
-  [ -n "$served_fp" ] || fail "server presented no certificate on ${PORT}"
-  [ "$saved_fp" = "$served_fp" ] || fail "served != saved certificate: $served_fp vs $saved_fp"
-  echo "    sha256 fingerprint matches ($saved_fp)"
+  if [ ! -s "$TMP/saved-cert.pem" ]; then
+    echo "    skipped: run-as cannot read files/tls_cert.pem (release build?)"
+  else
+    saved_fp="$(openssl x509 -in "$TMP/saved-cert.pem" -noout -fingerprint -sha256)" || fail "saved certificate does not parse"
+    served_fp="$(echo | openssl s_client -connect "127.0.0.1:${PORT}" 2>/dev/null | openssl x509 -noout -fingerprint -sha256)" || true
+    [ -n "$served_fp" ] || fail "server presented no certificate on ${PORT}"
+    [ "$saved_fp" = "$served_fp" ] || fail "served != saved certificate: $served_fp vs $saved_fp"
+    echo "    sha256 fingerprint matches ($saved_fp)"
+  fi
 else
   echo "    skipped: openssl not found"
 fi
