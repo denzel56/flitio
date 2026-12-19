@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# End-to-end smoke test for issue #11 (spec #1 HTTP API).
+# End-to-end smoke test for issue #11 (spec #1 HTTP API) + issue #45 (HTTPS).
 #
 # Flow: launch app → read the actual port from settings (issue #49) →
 #       adb forward → status → evil-Host 403 → allowed-Host 200
 #       → wrong-port Host 403 → cross-site Origin 403 / same-origin Origin 200
+#       → plain HTTP on the TLS port answers 301 to https (issue #45)
+#       → served certificate fingerprint == the saved one (issue #45)
 #       → cross-site DELETE 403
 #       → upload → list → HEAD → download → sha256/diff → hide → gone from list
 #       → file still on disk in Download/flitio
@@ -12,11 +14,16 @@
 #       → status → GET / page
 #       → root-relative assets /styles.css + /js/app.js → Cache-Control: no-store.
 #
+# The server speaks HTTPS only (issue #45) with a device self-signed
+# certificate, so every request runs through `curl -k` (see the curl()
+# wrapper below) — the certificate is checked by fingerprint instead.
+#
 # The port is random per install (issue #49): it is read from the app's
 # SharedPreferences via `run-as` on a debug build; set DCONNECT_PORT to skip
 # that (e.g. for a release build, where run-as is denied).
 #
 # Requirements: adb in PATH (or ANDROID_HOME set), curl, sha256sum|shasum,
+# openssl (certificate fingerprint step; skipped with a note if absent),
 # a device/emulator with flitio installed and unlocked.
 # Exit 0 = all checks passed, 1 = failure (first failing check is printed).
 set -uo pipefail
@@ -36,6 +43,17 @@ fi
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 step() { echo "--- $*"; }
+
+# issue #45: the device serves TLS with a self-signed certificate that no
+# trust store knows — every request needs curl's -k (--insecure). The
+# function shadows the binary so no call site can forget it; `command curl`
+# inside bypasses the shadow for the real executable.
+curl() { command curl -k "$@"; }
+
+# The certificate fingerprint step below reads files/tls_cert.pem through
+# run-as — the same debug-build constraint as the port read: on a release
+# build the step prints a skip note instead of failing (set DCONNECT_PORT
+# there, as documented in the header).
 
 sha256_of() {
   if command -v sha256sum >/dev/null 2>&1; then
@@ -58,7 +76,7 @@ read_port() {
 }
 
 if [ -n "$PORT" ]; then
-  BASE="http://127.0.0.1:${PORT}"
+  BASE="https://127.0.0.1:${PORT}"
   "$ADB" forward "tcp:${PORT}" "tcp:${PORT}" >/dev/null || fail "adb forward (device connected?)"
   echo "    port=${PORT} (DCONNECT_PORT)"
 fi
@@ -74,7 +92,7 @@ for i in $(seq 1 30); do
       "$ADB" forward "tcp:${p}" "tcp:${p}" >/dev/null || fail "adb forward (device connected?)"
       forwarded="$p"
       PORT="$p"
-      BASE="http://127.0.0.1:${PORT}"
+      BASE="https://127.0.0.1:${PORT}"
       echo "    port=${PORT}"
     fi
   fi
@@ -86,6 +104,13 @@ for i in $(seq 1 30); do
 done
 [ -n "$PORT" ] || fail "server_port not found in prefs (set DCONNECT_PORT to override)"
 [ "$up" -eq 1 ] || fail "server did not answer $BASE/status within 30s"
+
+step "plain HTTP on the TLS port -> 301 to https (issue #45 migration)"
+# curl follows no redirects by default, so the 301 itself is what we read.
+headers="$(curl -sS -D - -o /dev/null "http://127.0.0.1:${PORT}/")"
+printf '%s' "$headers" | grep -qi '^HTTP/.* 301' || fail "plain HTTP expected 301, got: $headers"
+printf '%s' "$headers" | grep -qi "^location: https://127.0.0.1:${PORT}/" || fail "301 must point at https://127.0.0.1:${PORT}/, got: $headers"
+printf '%s' "$headers" | grep -qi '^cache-control: no-store' || fail "301 missing Cache-Control: no-store: $headers"
 
 step "GET /status shape"
 status="$(curl -fsS "$BASE/status")" || fail "GET /status"
@@ -118,7 +143,7 @@ code="$(curl -s -o /tmp/flitio-origin-body -w '%{http_code}' -H 'Origin: http://
 grep -qF '"error":"forbidden_origin"' /tmp/flitio-origin-body || fail "403 body is not forbidden_origin JSON"
 
 step "same-origin Origin -> 200"
-code="$(curl -s -o /dev/null -w '%{http_code}' -H "Origin: http://127.0.0.1:${PORT}" "$BASE/status")"
+code="$(curl -s -o /dev/null -w '%{http_code}' -H "Origin: https://127.0.0.1:${PORT}" "$BASE/status")"
 [ "$code" = "200" ] || fail "same-origin Origin expected 200 got $code"
 
 step "Sec-Fetch-Site: cross-site DELETE -> 403 forbidden_origin"
@@ -130,9 +155,30 @@ files="$(curl -fsS "$BASE/files")" || fail "GET /files"
 printf '%s' "$files" | grep -qF '"incoming"' || fail "GET /files missing incoming"
 printf '%s' "$files" | grep -qF '"outgoing"' || fail "GET /files missing outgoing"
 
-step "upload fixture (UTF-8 name)"
 TMP="$(mktemp -d)" || fail "mktemp"
 trap 'rm -rf "$TMP"' EXIT
+
+step "TLS certificate: self-signed, offered by the server, matches the saved one (issue #45)"
+# Chain validity is deliberately absent: the certificate is self-signed, so
+# the check is fingerprint equality — what the browser's one-time exception
+# binds to. The saved copy is public material, read from filesDir via run-as
+# (debug build, same constraint as the port read above).
+if command -v openssl >/dev/null 2>&1; then
+  "$ADB" shell run-as "$PKG" cat files/tls_cert.pem 2>/dev/null | tr -d '\r' > "$TMP/saved-cert.pem" || true
+  if [ ! -s "$TMP/saved-cert.pem" ]; then
+    echo "    skipped: run-as cannot read files/tls_cert.pem (release build?)"
+  else
+    saved_fp="$(openssl x509 -in "$TMP/saved-cert.pem" -noout -fingerprint -sha256)" || fail "saved certificate does not parse"
+    served_fp="$(echo | openssl s_client -connect "127.0.0.1:${PORT}" 2>/dev/null | openssl x509 -noout -fingerprint -sha256)" || true
+    [ -n "$served_fp" ] || fail "server presented no certificate on ${PORT}"
+    [ "$saved_fp" = "$served_fp" ] || fail "served != saved certificate: $served_fp vs $saved_fp"
+    echo "    sha256 fingerprint matches ($saved_fp)"
+  fi
+else
+  echo "    skipped: openssl not found"
+fi
+
+step "upload fixture (UTF-8 name)"
 printf 'flitio-smoke-%s\n' "$(date +%s)" > "$TMP/smoke.txt"
 # Windows/Git Bash: mingw curl reads non-ASCII -F arguments through the ANSI
 # codepage (测试/😀 arrived as '?' and the server sanitized them to '_'), and
@@ -164,7 +210,10 @@ printf '%s' "$headers" | grep -qi '^HTTP/.* 200' || fail "HEAD status not 200: $
 printf '%s' "$headers" | grep -qi '^content-length:' || fail "HEAD missing Content-Length: $headers"
 printf '%s' "$headers" | grep -qi '^content-disposition:' || fail "HEAD missing Content-Disposition: $headers"
 printf '%s' "$headers" | grep -qi '^cache-control: no-store' || fail "HEAD missing Cache-Control: no-store: $headers"
-body="$(curl -fsS -X HEAD "$BASE/files/$id")"
+# `curl -X HEAD` (unlike -I) waits for the Content-Length body that a HEAD
+# never sends, so curl always ends with exit 56 "Failure when receiving data"
+# once the server closes — expected here; only the (empty) body matters.
+body="$(curl -fsS -X HEAD "$BASE/files/$id" 2>/dev/null)"
 [ -z "$body" ] || fail "HEAD returned a body: $body"
 
 step "download and sha256/diff"
@@ -196,13 +245,18 @@ disk="$("$ADB" shell "ls /sdcard/Download/flitio/" 2>/dev/null | tr -d '\r')"
 printf '%s' "$disk" | grep -qF "$id" || fail "file vanished from Download/flitio after hide: $disk"
 
 step "upload into a subdirectory (dir field, issue #44)"
-printf 'flitio-dir-smoke\n' > "$TMP/dir-smoke.txt"
-dir_fixture="$TMP/dir-smoke.txt"
+# The fixture name is unique per run: the per-dir uniqueness check below must
+# collide with *this run's* file only — a leftover from a previous run would
+# (correctly!) get a "(1)" suffix and fail the expectation, which made the
+# script pass only on a clean Download/flitio.
+dir_name="dir-smoke-$(date +%s).txt"
+printf 'flitio-dir-smoke\n' > "$TMP/$dir_name"
+dir_fixture="$TMP/$dir_name"
 if command -v cygpath >/dev/null 2>&1; then
-  dir_fixture="$(cygpath -m "$TMP/dir-smoke.txt")"
+  dir_fixture="$(cygpath -m "$TMP/$dir_name")"
 fi
 # `dir` must be the FIRST form field: the server stops reading at `file`.
-printf 'form = "dir=smoke/sub"\nform = "file=@%s;filename=dir-smoke.txt"\n' "$dir_fixture" > "$TMP/upload-dir.cfg"
+printf 'form = "dir=smoke/sub"\nform = "file=@%s;filename=%s"\n' "$dir_fixture" "$dir_name" > "$TMP/upload-dir.cfg"
 resp="$(curl -fsS -K "$TMP/upload-dir.cfg" "$BASE/upload")" || fail "POST /upload with dir"
 dir_id="${resp#*\"id\":\"}"
 dir_id="${dir_id%%\"*}"
@@ -231,11 +285,11 @@ code="$(curl -s -o /tmp/flitio-deep-body -w '%{http_code}' -K "$TMP/upload-deep.
 grep -qF '"error":"path_too_long"' /tmp/flitio-deep-body || fail "400 body is not path_too_long JSON: $(cat /tmp/flitio-deep-body)"
 
 step "same file name in another folder gets no collision suffix (per-dir unique)"
-printf 'form = "dir=other/sub"\nform = "file=@%s;filename=dir-smoke.txt"\n' "$dir_fixture" > "$TMP/upload-dir2.cfg"
+printf 'form = "dir=other/sub"\nform = "file=@%s;filename=%s"\n' "$dir_fixture" "$dir_name" > "$TMP/upload-dir2.cfg"
 resp="$(curl -fsS -K "$TMP/upload-dir2.cfg" "$BASE/upload")" || fail "POST /upload same name, other dir"
 name="${resp#*\"name\":\"}"
 name="${name%%\"*}"
-[ "$name" = "dir-smoke.txt" ] || fail "per-dir uniqueness broken, expected dir-smoke.txt got: $name"
+[ "$name" = "$dir_name" ] || fail "per-dir uniqueness broken, expected $dir_name got: $name"
 
 step "GET / serves the placeholder page"
 headers="$(curl -fsSI "$BASE/")" || fail "GET /"

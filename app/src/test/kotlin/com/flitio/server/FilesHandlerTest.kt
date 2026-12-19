@@ -417,9 +417,10 @@ class FilesHandlerTest {
             val addresses = json.getJSONArray("addresses")
             // The advertised list is built from the Addresses model (issue #14):
             // the .local target first, the IP fallback second, never 0.0.0.0.
+            // Both carry the https scheme — issue #45, TLS is all there is.
             assertEquals(2, addresses.length())
-            assertEquals("flitio-test.local:17321", addresses.getString(0))
-            assertEquals("192.168.1.42:17321", addresses.getString(1))
+            assertEquals("https://flitio-test.local:17321", addresses.getString(0))
+            assertEquals("https://192.168.1.42:17321", addresses.getString(1))
             assertFalse(addresses.toString().contains("0.0.0.0"))
             assertEquals(1_000L, json.getLong("serverStartedAt"))
             assertEquals(2_000L, json.getLong("lastActivityAt"))

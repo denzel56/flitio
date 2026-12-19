@@ -30,6 +30,10 @@
     <string name="file_waiting">Ожидание</string>
     <string name="file_error">Ошибка</string>
     <string name="network_warning">Открыто всем в вашей Wi-Fi сети. Не используйте в публичных сетях.</string>
+    <!-- Issue #45: предупреждение браузера о самоподписанном сертификате при
+         первом открытии — две клика, которые его пропускают (формулировка
+         владельца, #45). -->
+    <string name="tls_cert_warning">Браузер предупредит о самоподписанном сертификате — это ожидаемо: нажмите «Дополнительно» → «Перейти». Трафик шифруется в любом случае.</string>
     <string name="reset_id_title">Сбросить ID</string>
     <string name="reset_id_message">Приложение будет перезапущено. Старый адрес больше не будет работать.</string>
     <string name="reset_id_confirm">Сбросить</string>

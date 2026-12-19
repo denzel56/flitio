@@ -15,6 +15,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Issue #45: the server speaks HTTPS only — flag the manifest so no
+         cleartext is ever added in-app later (the page itself is opened by
+         the PC browser; in-app there are no HTTP requests at all). -->
     <application
         android:name=".App"
         android:allowBackup="false"
@@ -22,6 +25,7 @@
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@style/Theme.Flitio"
+        android:usesCleartextTraffic="false"
         tools:targetApi="37">
         <activity
             android:name=".MainActivity"

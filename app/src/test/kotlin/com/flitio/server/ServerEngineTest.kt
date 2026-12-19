@@ -11,6 +11,7 @@ import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.http.HttpHeaders
 import io.ktor.server.testing.testApplication
+import java.io.File
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -45,6 +46,13 @@ class ServerEngineTest {
                 staticContent = StaticHandler(context),
                 addressSupplier = { Addresses(localName = appIdManager.hostName, ipv4 = "192.168.1.10", port = 17321) },
                 portStore = appIdManager,
+                // Never started in these tests (the bind path is the smoke
+                // test's, on a device), so the certificate file is never
+                // touched — a temp path only satisfies the constructor.
+                tlsIdentity =
+                    TlsIdentity(File(System.getProperty("java.io.tmpdir"), "flitio-test-cert.pem")) {
+                        appIdManager.hostName
+                    },
             )
     }
 
@@ -63,7 +71,7 @@ class ServerEngineTest {
         assertTrue(addresses.mdnsRegistered)
         assertFalse(addresses.toString().contains("0.0.0.0"))
         assertEquals(
-            listOf("${appIdManager.hostName}:17321", "192.168.1.10:17321"),
+            listOf("https://${appIdManager.hostName}:17321", "https://192.168.1.10:17321"),
             addresses.advertised(),
         )
     }
