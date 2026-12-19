@@ -33,12 +33,14 @@ data class Addresses(
 
     /**
      * Advertised targets for `GET /status` `addresses[]`: the `.local` target
-     * first when it resolves, then `IP:port`. Either may be absent; the array
-     * itself is always present (spec #1 HTTP API).
+     * first when it resolves, then `IP:port`, both with the `https` scheme
+     * (issue #45 — the address is what the browser opens, and only TLS is
+     * served). Either may be absent; the array itself is always present
+     * (spec #1 HTTP API).
      */
     fun advertised(): List<String> =
         buildList {
-            localTarget?.let { add(it) }
-            if (ipv4.isNotEmpty()) add(ipPort)
+            localTarget?.let { add("https://$it") }
+            if (ipv4.isNotEmpty()) add("https://$ipPort")
         }
 }

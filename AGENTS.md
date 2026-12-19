@@ -6,7 +6,7 @@
 
 **flitio** — Android-приложение для передачи файлов между телефоном и любым компьютером в одной локальной сети.
 
-- Телефон поднимает локальный HTTP-сервер → компьютер подключается через **обычный браузер**.
+- Телефон поднимает локальный HTTPS-сервер (самоподписанный сертификат, issue #45) → компьютер подключается через **обычный браузер**.
 - На компьютер **ничего не устанавливается** — это главный принцип продукта, не компромисс.
 - Без аккаунтов, облака, десктоп-клиента, аналитики.
 - MVP-критерий: открыл приложение → открыл сохранённую вкладку → перетащил файл.
@@ -27,6 +27,7 @@
 |---|---|
 | Язык / UI | Kotlin + Jetpack Compose (Material3), Android-only, без Compose Multiplatform |
 | HTTP-сервер | **Ktor Server, движок CIO, ветка 3.x** |
+| HTTPS | **только TLS** (issue #45): `TlsTerminator` терминирует его перед CIO на публичном порту (CIO HTTPS не поддерживает), Ktor слушает `127.0.0.1`; сертификат самоподписанный, ECDSA P-256, ключ в `AndroidKeyStore`, CN/SAN = `flitio-<id>.local`; plain HTTP на том же порту → `301` на `https://` |
 | targetSdk | **37** (compileSdk 37.2 — осознанно ≥ targetSdk, PR #29; minSdk 31) |
 | Порт | случайный `20000–40000` при первом запуске, сохраняется в `SharedPreferences` вместе с ID (issue #49); `BuildConfig.SERVER_PORT` (`17321`) — только аварийный fallback |
 | mDNS | `NsdManager` (без сторонних библиотек), имя `flitio-<id>` |
@@ -53,8 +54,8 @@
 - `./gradlew :app:installDebug` — установка на устройство.
 - `./gradlew :app:lintVitalRelease` — **0 errors**, обязательное условие любого PR.
 - `./gradlew :app:testDebugUnitTest` — unit-тесты.
-- `bash scripts/smoke-test.sh` — end-to-end через `adb forward` + `curl`.
-- Страница фронтенда открывается **только через сервер**: `adb forward tcp:<PORT> tcp:<PORT>` → `http://127.0.0.1:<PORT>/` (порт случайный и читается из prefs — `bash scripts/smoke-test.sh` делает это сам, либо задайте `DCONNECT_PORT`). Файл `index.html` с диска не открывать — ES-модули и `fetch` из `file://` не работают.
+- `bash scripts/smoke-test.sh` — end-to-end через `adb forward` + `curl` (идёт с `-k`: сертификат самоподписанный).
+- Страница фронтенда открывается **только через сервер**: `adb forward tcp:<PORT> tcp:<PORT>` → `https://127.0.0.1:<PORT>/` (порт случайный и читается из prefs — `bash scripts/smoke-test.sh` делает это сам, либо задайте `DCONNECT_PORT`). Первое открытие покажет предупреждение браузера о сертификате — это ожидаемо («Дополнительно» → «Перейти»); старые вкладки `http://` получают `301` на `https`. Файл `index.html` с диска не открывать — ES-модули и `fetch` из `file://` не работают.
 - Фронтенд-тесты: `node --test "scripts/frontend/*.test.mjs"` (без сборки, нужен Node 18+; glob в кавычках — каталог Node тестом не подхватывает).
 - Compose preview недоступен вне Android Studio — проверять на устройстве/эмуляторе.
 
@@ -99,7 +100,9 @@ app/src/main/kotlin/com/flitio/
 │               ServerService (FGS dataSync, только startForeground/stopSelf),
 │               ServerLifecycle (StateFlow<ServerStatus> + idle-timer),
 │               ApiResponses (ApiError: код → HTTP-статус в одном месте),
-│               UploadHandler, FilesHandler, StatusHandler, StaticHandler, HostValidation
+│               UploadHandler, FilesHandler, StatusHandler, StaticHandler, HostValidation,
+│               TlsTerminator + TlsIdentity + SelfSignedCertificate + TlsKeyManager
+│               (HTTPS: TLS-терминатор перед CIO, сертификат в AndroidKeyStore, issue #45)
 ├── storage/    FileRepository (фасад, публичный API не менялся), FileStore и FileStorage
 │               (интерфейсы), FileSaver (save/stage), MetadataStore, FileNames,
 │               MimeTypes, FileMetadataJson, StreamCopy, AppIdManager, MediaStoreFileStorage
@@ -127,6 +130,7 @@ docs/design/flitio-icon-folder.png — исходник иконки прило�
 
 ### HTTP API — границы и семантика
 
+- **Транспорт — только `https`** (issue #45): публичный порт держит `TlsTerminator`, plain HTTP на нём отвечает `301` → `https://<Host><path>` (та же Host-валидация, что и у Ktor-гарда). Маршруты и контракты ниже от этого не меняются.
 - `POST /upload` — multipart, один файл на запрос (`file`), опциональное поле `dir` **до** `file` — путь папки в `Download/flitio/` (структура каталогов сохраняется, включая корень дропа — #44), потоковая запись, лимит 5 GiB → `413`, нет поля → `400`, мало места → `507`, небезопасный путь → `400 invalid_path` / `path_too_long`.
 - `GET /files` — `incoming[]` + `outgoing[]`, пустые массивы вместо `404`.
 - `GET /files/{id}` — бинарный поток, `HEAD` без тела, `404` при id не по `^[a-f0-9]{6,32}$`.

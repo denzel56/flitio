@@ -17,9 +17,11 @@ import com.flitio.server.ServerEngine
 import com.flitio.server.ServerLifecycle
 import com.flitio.server.ServerStatus
 import com.flitio.server.StaticHandler
+import com.flitio.server.TlsIdentity
 import com.flitio.storage.AppIdManager
 import com.flitio.storage.FileRepository
 import com.flitio.ui.MainViewModel
+import java.io.File
 import kotlin.system.exitProcess
 
 /**
@@ -72,6 +74,18 @@ class App : Application() {
     }
 
     /**
+     * The device's TLS identity (issue #45): the AndroidKeyStore key is
+     * created by the keystore itself; only the public certificate lives in
+     * filesDir, so it can be read back (`run-as`, smoke test) and survives
+     * restarts. The host name is read lazily on every server start — an ID
+     * reset changes it and forces a fresh pair (expected: the browser's
+     * certificate exception then stops applying).
+     */
+    private val tlsIdentity: TlsIdentity by lazy {
+        TlsIdentity(File(filesDir, TLS_CERTIFICATE_FILE)) { appIdManager.hostName }
+    }
+
+    /**
      * The process-wide server state machine (issue #28 §2). `App` does not
      * touch it beyond handing it to callers: `ServerService` calls
      * [ServerLifecycle.start]/[stop] and observes [ServerLifecycle.status].
@@ -86,6 +100,7 @@ class App : Application() {
                     staticContent = StaticHandler(this),
                     addressSupplier = { mdnsAdvertiser.addresses.value },
                     portStore = appIdManager,
+                    tlsIdentity = tlsIdentity,
                 )
             },
             addressSource = mdnsAdvertiser.addresses,
@@ -180,14 +195,17 @@ class App : Application() {
      * `IP:port`, and the host name as a last-resort label when no interface is
      * up (the notification is built before the server reaches `Running`, so it
      * usually shows `IP:port`). The port is the saved one (issue #49) — the
-     * same the engine will bind first; after `Running` the model carries the
-     * actually bound port.
+     * same the terminator will bind first; after `Running` the model carries the
+     * actually bound port. The scheme is `https` (issue #45): the notification
+     * must be tappable/copyable into the address the browser actually opens.
      */
     val serverAddress: String
         get() {
             val addresses = mdnsAdvertiser.addresses.value
-            return addresses.localTarget
-                ?: addresses.ipPort.ifEmpty { "${appIdManager.hostName}:${appIdManager.serverPort}" }
+            val target =
+                addresses.localTarget
+                    ?: addresses.ipPort.ifEmpty { "${appIdManager.hostName}:${appIdManager.serverPort}" }
+            return "https://$target"
         }
 
     companion object {
@@ -196,5 +214,8 @@ class App : Application() {
 
         /** Let the process die before the scheduled relaunch of [restartProcess]. */
         private const val RESTART_DELAY_MILLIS = 500L
+
+        /** The persisted TLS certificate next to the key (issue #45). */
+        private const val TLS_CERTIFICATE_FILE = "tls_cert.pem"
     }
 }

@@ -30,6 +30,9 @@
     <string name="file_waiting">Waiting</string>
     <string name="file_error">Error</string>
     <string name="network_warning">Open to all in your Wi-Fi network. Do not use in public networks.</string>
+    <!-- Issue #45: the self-signed certificate warning the PC browser shows on
+         first open — the two clicks that get past it (owner's wording, #45). -->
+    <string name="tls_cert_warning">The browser will warn about the self-signed certificate — that is expected: click «Advanced» → «Proceed». Traffic is encrypted either way.</string>
     <string name="reset_id_title">Reset ID</string>
     <string name="reset_id_message">The app will restart. The old address will no longer work.</string>
     <string name="reset_id_confirm">Reset</string>

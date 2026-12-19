@@ -67,8 +67,9 @@ private const val COPIED_LABEL_MILLIS = 1_500L
  * state is carried by the indicator disc instead.
  *
  * The large line carries **the port** — `flitio-<id>.local:<port>` (#54: an
- * address without a port does not open), and copy takes `http://` + that same
- * string, so whatever is copied always opens. It is `headlineSmall` (24 sp)
+ * address without a port does not open), and copy takes `https://` + that same
+ * string (issue #45: only TLS is served), so whatever is copied always opens.
+ * It is `headlineSmall` (24 sp)
  * with `maxLines = 1` — one line, as the owner asked: the id is a fixed 4
  * chars, so the string is always 23 characters; measured on the device it is
  * 210 dp at 20 sp and 294 dp at 28 sp against the 289 dp the card gives, so
@@ -153,7 +154,9 @@ internal fun StatusCard(
             StatusLine(status = status, running = running)
 
             if (primary != null) {
-                val target = "http://$primary"
+                // The scheme the browser opens (issue #45): CIO serves only
+                // TLS, so a copied `http://` address would never connect.
+                val target = "https://$primary"
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     // Long-press on the address is still a second way to the
                     // «Сбросить ID» dialog (issue #16, kept by #47).

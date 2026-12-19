@@ -24,21 +24,33 @@ import java.net.BindException
  * Ktor CIO engine (issue #3): routes and plugins only — it creates no storage
  * dependencies itself (issue #28 §3). Everything it needs is injected:
  * [repository] (the `FileStore` interface, implemented by `FileRepository`),
- * [staticContent], [addressSupplier] for `GET /status` and [portStore] for the
- * port choice (issue #49). Implements [ServerControl] so [ServerLifecycle]
- * drives it through the interface.
+ * [staticContent], [addressSupplier] for `GET /status`, [portStore] for the
+ * port choice (issue #49) and [tlsIdentity] for HTTPS (issue #45).
+ * Implements [ServerControl] so [ServerLifecycle] drives it through the
+ * interface.
+ *
+ * HTTPS (issue #45): CIO refuses `ConnectorType.HTTPS` outright, so the
+ * public port is served by [TlsTerminator] — TLS terminated in front of the
+ * engine — while Ktor listens on `127.0.0.1` an ephemeral port. [start]
+ * binds both as one unit; every port-related failure still walks
+ * [portCandidates] exactly as before.
  */
 class ServerEngine(
     private val repository: FileStore,
     private val staticContent: StaticHandler,
     private val addressSupplier: () -> Addresses,
     private val portStore: ServerPortStore,
+    private val tlsIdentity: TlsIdentity,
 ) : ServerControl {
     @Volatile private var server: EmbeddedServer<*, *>? = null
 
+    /** The TLS front door; non-null exactly while [server] runs (issue #45). */
+    @Volatile private var terminator: TlsTerminator? = null
+
     /**
-     * The port the engine really bound; the saved port (issue #49) until
-     * [start] resolves the actual one.
+     * The public port the terminator bound; the saved port (issue #49) until
+     * [start] resolves the actual one. Ktor's loopback port never surfaces —
+     * it is routing detail, not part of the address.
      */
     @Volatile private var boundPort: Int = portStore.serverPort
 
@@ -64,14 +76,16 @@ class ServerEngine(
         private set
 
     /**
-     * Start the Ktor server.
+     * Start the TLS terminator and the Ktor server behind it.
      * Non-blocking, returns immediately.
      *
-     * Issue #49: the port is not fixed — [start] walks [portCandidates]
-     * (the saved port first, then fresh randoms from the range, then the
-     * `BuildConfig.SERVER_PORT` fallback), binds the first free one and
-     * persists it via [ServerPortStore.saveServerPort] so the address stays
-     * stable across launches. Every candidate busy → [ServerStartException.PortInUse].
+     * Issue #49 + #45: the port is not fixed — [start] walks
+     * [portCandidates] (the saved port first, then fresh randoms from the
+     * range, then the `BuildConfig.SERVER_PORT` fallback), binds the first
+     * free **public** port with the terminator, starts Ktor on `127.0.0.1`
+     * an ephemeral port and persists the public one via
+     * [ServerPortStore.saveServerPort] so the address stays stable across
+     * launches. Every candidate busy → [ServerStartException.PortInUse].
      * Throws [ServerStartException] on any error.
      */
     override fun start() {
@@ -80,20 +94,51 @@ class ServerEngine(
                 throw ServerStartException.ServerAlreadyRunning()
             }
 
+            // One device identity for every candidate (issue #45): a keystore
+            // or certificate failure is not a port problem and must not be
+            // retried against the range.
+            val keyManager =
+                try {
+                    tlsIdentity.keyManager()
+                } catch (e: Exception) {
+                    throw ServerStartException.Unknown(e)
+                }
+
             var lastBind: Exception? = null
             for (candidate in portCandidates()) {
+                val terminator = TlsTerminator(keyManager)
                 try {
-                    val started =
+                    terminator.bind(candidate)
+                } catch (e: Exception) {
+                    if (isPortInUse(e)) {
+                        lastBind = e
+                        continue
+                    }
+                    throw ServerStartException.Unknown(e)
+                }
+                // Kept outside the try so a failure after the engine is up
+                // (an unresolved loopback port) can stop it — otherwise the
+                // started instance leaks with no reference left to stop it.
+                var started: EmbeddedServer<*, *>? = null
+                try {
+                    started =
                         embeddedServer(
                             factory = CIO,
-                            port = candidate,
-                            host = "0.0.0.0",
+                            // Loopback + ephemeral (issue #45): the public
+                            // port belongs to the terminator, so the engine
+                            // can never collide with it — and cleartext HTTP
+                            // from the LAN has no path to Ktor at all.
+                            port = 0,
+                            host = LOOPBACK_HOST,
                             module = { flitioModule(candidate) },
                         ).start(wait = false)
-                    server = started
                     // The bind is done by now (CIO completes the connectors before
                     // startupJob, which start() awaits), so the resolved port is ready.
-                    boundPort = resolveBoundPort(started, candidate)
+                    val backendPort = resolveBackendPort(started)
+                    terminator.startAccepting(backendPort)
+                    server = started
+                    this.terminator = terminator
+                    boundPort = candidate
                     if (boundPort != portStore.serverPort && boundPort != BuildConfig.SERVER_PORT) {
                         // A busy saved port was replaced by a free range candidate —
                         // persist it so the next launch starts from the working port.
@@ -106,6 +151,9 @@ class ServerEngine(
                     lastContentActivityAtMillis = now
                     return
                 } catch (e: Exception) {
+                    terminator.close()
+                    runCatching { started?.stop(gracePeriodMillis = 0, timeoutMillis = 1_000) }
+                    if (e is ServerStartException) throw e
                     // Check for BindException (port already in use) first, then fallback
                     if (isPortInUse(e)) {
                         lastBind = e
@@ -182,48 +230,49 @@ class ServerEngine(
     }
 
     /**
-     * The port the engine actually bound (issue #14): Ktor resolves the
-     * connector specs after the bind (`ApplicationEngine.resolvedConnectors()`),
-     * so a configured `port = 0` would report the ephemeral port the OS chose
-     * instead of `0`.
+     * The loopback port Ktor actually bound — it binds `port = 0`, so the
+     * resolved connector (issue #14: Ktor resolves connector specs after the
+     * bind, before `startupJob`) is the ephemeral port the OS chose.
      *
-     * `resolvedConnectors()` is suspend and this reader is synchronous, so it
-     * runs under `runBlocking` — on the **lifecycle executor thread**, never
-     * the main one (review PR #31, итерация 2: no ANR). The await cannot stall
-     * that thread in practice: [start] only returns after the bind, and CIO
-     * completes the resolved connectors *before* `startupJob`. The timeout
-     * additionally bounds the pathological case so a Ktor regression can never
-     * wedge the lifecycle queue; on timeout, a non-positive port or any
-     * exception the candidate port we bound is reported — never a foreign
-     * constant (issue #49: the fallback must be the port actually attempted).
+     * A missing or non-positive result is fatal, never a fallback: routing
+     * the terminator to the public port would make it dial itself. The await
+     * cannot stall the lifecycle thread in practice (see the KDoc above of
+     * the old reader): [start] only returns after the bind, and CIO
+     * completes the resolved connectors *before* `startupJob`; the timeout
+     * additionally bounds a hypothetical Ktor regression. Runs under
+     * `runBlocking` on the **lifecycle executor thread**, never the main one
+     * (review PR #31, итерация 2: no ANR).
      */
-    private fun resolveBoundPort(
-        started: EmbeddedServer<*, *>,
-        candidate: Int,
-    ): Int =
-        try {
-            runBlocking {
-                withTimeoutOrNull(PORT_RESOLVE_TIMEOUT_MILLIS) {
-                    started.engine
-                        .resolvedConnectors()
-                        .firstOrNull()
-                        ?.port
+    private fun resolveBackendPort(started: EmbeddedServer<*, *>): Int {
+        val port =
+            try {
+                runBlocking {
+                    withTimeoutOrNull(PORT_RESOLVE_TIMEOUT_MILLIS) {
+                        started.engine.resolvedConnectors().firstOrNull()?.port
+                    }
                 }
-            }?.takeIf { it > 0 }
-                ?: candidate
-        } catch (e: Exception) {
-            candidate
+            } catch (e: Exception) {
+                null
+            }
+        if (port == null || port <= 0) {
+            throw ServerStartException.Unknown(null)
         }
+        return port
+    }
 
     /**
-     * Stop the Ktor server.
-     * Releases the port.
+     * Stop the TLS terminator and the Ktor server.
+     * Releases the public port.
      */
     override fun stop(
         gracePeriodMillis: Long,
         timeoutMillis: Long,
     ) {
         synchronized(lock) {
+            // Terminator first (issue #45): no new TLS connections while Ktor
+            // drains, and its sockets closing unblocks the byte pumps.
+            terminator?.close()
+            terminator = null
             server?.stop(gracePeriodMillis, timeoutMillis)
             server = null
         }
@@ -236,8 +285,8 @@ class ServerEngine(
         get() = server != null
 
     /**
-     * The port the engine is bound to (issue #14: the *actual* port, resolved
-     * after the bind — see [resolveBoundPort]); the configured port while stopped.
+     * The public port the terminator is bound to (issue #45: the port the
+     * address carries); the configured port while stopped.
      */
     override val port: Int
         get() = boundPort
@@ -252,11 +301,14 @@ class ServerEngine(
 }
 
 /**
- * Upper bound for the port readout in [ServerEngine.resolveBoundPort]: the
+ * Upper bound for the port readout in [ServerEngine.resolveBackendPort]: the
  * await is immediate after a successful bind (see its KDoc), so this only
  * keeps a hypothetical Ktor regression from stalling the lifecycle thread.
  */
 private const val PORT_RESOLVE_TIMEOUT_MILLIS = 1_000L
+
+/** Ktor's bind address behind the TLS terminator (issue #45) — never `0.0.0.0`. */
+private const val LOOPBACK_HOST = "127.0.0.1"
 
 /**
  * Random range candidates tried after the saved port when it is busy

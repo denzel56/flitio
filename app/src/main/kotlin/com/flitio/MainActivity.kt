@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -37,6 +38,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -49,6 +51,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.flitio.server.ServerLifecycle
 import com.flitio.server.ServerService
+import com.flitio.server.ServerStatus
 import com.flitio.ui.MainViewModel
 import com.flitio.ui.components.FilesCard
 import com.flitio.ui.components.FlitioButton
@@ -293,6 +296,11 @@ fun MainScreen(
             if (localNetworkGranted == false) {
                 item(key = "local-network-permission") { LocalNetworkPermissionWarning() }
             }
+            // Issue #45: the first thing every new user hits on the PC is the
+            // certificate interstitial — explained while the address is live.
+            if (status is ServerStatus.Running) {
+                item(key = "tls-hint") { TlsCertWarning() }
+            }
             // Block 3 — the informational plate (spec FR-6.3).
             item(key = "network-warning") { NetworkWarning() }
             // Block 4 — add a file from the phone.
@@ -336,7 +344,29 @@ fun MainScreen(
  * contrast — readable.
  */
 @Composable
-private fun NetworkWarning() {
+private fun NetworkWarning() = InfoPlate(Icons.Rounded.Info, R.string.network_warning)
+
+/**
+ * Issue #45 — the honest note about the self-signed certificate, shown while
+ * the server runs: the PC browser *will* warn on the first open, and this
+ * plate names the two clicks that get past it (owner's wording, #45).
+ * Same grey plate as [NetworkWarning]; the `Lock` icon carries «TLS» without
+ * adding a colour the palette does not have.
+ */
+@Composable
+private fun TlsCertWarning() = InfoPlate(Icons.Rounded.Lock, R.string.tls_cert_warning)
+
+/**
+ * The shared grey plate behind [NetworkWarning] and [TlsCertWarning]:
+ * `surfaceContainerHigh` (#F2F2F4, the page's `--surface-2`), 16 dp corners,
+ * icon on the left, grey text beside it — see [NetworkWarning]'s history for
+ * why the plate stays grey (#58 answer 1; `#6E6E73` on `#F2F2F4` is 4.6:1).
+ */
+@Composable
+private fun InfoPlate(
+    icon: ImageVector,
+    textRes: Int,
+) {
     Row(
         modifier =
             Modifier
@@ -349,14 +379,14 @@ private fun NetworkWarning() {
         verticalAlignment = Alignment.Top,
     ) {
         Icon(
-            imageVector = Icons.Rounded.Info,
+            imageVector = icon,
             // Decorative: the sentence next to it carries the meaning.
             contentDescription = null,
             modifier = Modifier.size(18.dp),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
-            text = stringResource(R.string.network_warning),
+            text = stringResource(textRes),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             // The mock sets this copy on two lines; `weight` lets it wrap
