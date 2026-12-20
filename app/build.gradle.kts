@@ -80,6 +80,12 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.robolectric)
+    // issue #60: the screen's «Запустить»/«Повторить» must request the FGS
+    // session — asserted by tapping the real button (version from the BOM).
+    testImplementation(libs.compose.ui.test.junit4)
+    // Declares the ComposeRule host activity in the debug manifest Robolectric
+    // reads — without it the rule fails with "Unable to resolve activity".
+    debugImplementation(libs.compose.ui.test.manifest)
     // test-only: in-process Ktor engine for POST /upload contract tests
     // (same release train as the server artifacts — no new version introduced)
     testImplementation(libs.ktor.server.test.host)

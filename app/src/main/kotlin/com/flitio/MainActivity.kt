@@ -277,11 +277,24 @@ fun MainScreen(
             // Block 2 — server control as its own full-width pill, so the card
             // above no longer has to carry a button (issue #58).
             item(key = "server-control") {
+                // issue #60: a manual start/retry must also (re)create the FGS
+                // session — after «Остановить» (or an idle-timer stop) the
+                // service is destroyed, and `lifecycle.start()` alone would run
+                // the server with no notification and no foreground protection.
+                // Same call as `MainActivity.onStart()`; with a live service it
+                // is idempotent (`onStartCommand` → `startForeground` → the
+                // guarded `lifecycle.start()`), so the two calls may overlap.
                 ServerControlButton(
                     status = status,
-                    onStart = viewModel::startServer,
+                    onStart = {
+                        ContextCompat.startForegroundService(context, ServerService.startIntent(context))
+                        viewModel.startServer()
+                    },
                     onStop = viewModel::stopServer,
-                    onRetry = viewModel::retryStart,
+                    onRetry = {
+                        ContextCompat.startForegroundService(context, ServerService.startIntent(context))
+                        viewModel.retryStart()
+                    },
                 )
             }
 

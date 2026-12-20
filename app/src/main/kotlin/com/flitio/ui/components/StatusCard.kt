@@ -284,9 +284,12 @@ private fun StatusLine(
  * transition states show their pending label disabled, so a tap can never race
  * the state machine.
  *
- * «Запустить» goes through [com.flitio.ui.MainViewModel.startServer] →
- * `ServerLifecycle.start()`, which already clears `explicitlyStopped` — the
- * manual start of #43 needs no extra logic here.
+ * «Запустить»/«Повторить» pair two calls (issue #60): the screen first
+ * re-requests the FGS session (`ContextCompat.startForegroundService` — after
+ * an explicit Stop or an idle-timeout the service is gone), then
+ * [com.flitio.ui.MainViewModel.startServer]/[com.flitio.ui.MainViewModel.retryStart]
+ * → `ServerLifecycle.start()`, which clears `explicitlyStopped` (manual start
+ * of #43). Both calls are idempotent with a live service.
  */
 @Composable
 internal fun ServerControlButton(
