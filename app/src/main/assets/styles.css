@@ -18,6 +18,9 @@
      so this is the one new hex, mirrored by FlitioColors.CardActive. */
   --card-active: #E9F5E8;
   --error: #C96A5E;
+  /* Pale red of a destructive action button (issue #61): --error at ~80%
+     transparency over white, mirrored by FlitioColors.ErrorSoft. */
+  --error-soft: #F4E1DF;
   --border: #E5E5E8;
   color-scheme: light;
 }

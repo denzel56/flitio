@@ -46,6 +46,8 @@ class PaletteTest {
                 // Issue #58 / PR #59: one new hex for the active card fill.
                 "--card-active" to FlitioColors.CardActive,
                 "--error" to FlitioColors.Error,
+                // Issue #61: one new hex for the pale-red action button.
+                "--error-soft" to FlitioColors.ErrorSoft,
                 "--border" to FlitioColors.Border,
             )
 

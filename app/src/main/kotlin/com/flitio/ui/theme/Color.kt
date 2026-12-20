@@ -56,6 +56,16 @@ object FlitioColors {
     /** CSS `--error`: errors only, always with a suggested action (spec #1). */
     val Error = Color(0xFFC96A5E)
 
+    /**
+     * CSS `--error-soft`: pale red fill of a destructive *action* button
+     * (issue #61 — the «Сбросить» confirm of the reset dialog, later also
+     * «Остановить» by #63). It is `--error` at ~80 % transparency over white
+     * (≈ #F4E1DF), so the pair reads as one red family: the fill here, the
+     * saturated `Error` as the label. Not `errorContainer` — that slot is the
+     * solid `Error` with white content on purpose (PR #33, `contentColorFor`).
+     */
+    val ErrorSoft = Color(0xFFF4E1DF)
+
     /** CSS `--border`: thin borders instead of shadows (spec #1). */
     val Border = Color(0xFFE5E5E8)
 }

@@ -343,9 +343,9 @@ internal fun errorCodeLabelRes(code: ServerErrorCode): Int =
     }
 
 /**
- * «Сбросить ID» confirmation (issue #16). Buttons are neutral on purpose: the
- * spec keeps blue for download/copy only, and a destructive confirm must not
- * wear the accent.
+ * «Сбросить ID» confirmation (issue #16). The confirm wears [FlitioButtonStyle.DangerSoft]
+ * (issue #61) — pale red, so the destructive action reads apart from the
+ * neutral «Отмена»; blue stays reserved for download/copy per spec #1.
  */
 @Composable
 private fun ResetIdDialog(
@@ -370,7 +370,11 @@ private fun ResetIdDialog(
             )
         },
         confirmButton = {
-            FlitioButton(text = stringResource(R.string.reset_id_confirm), onClick = onConfirm)
+            FlitioButton(
+                text = stringResource(R.string.reset_id_confirm),
+                style = FlitioButtonStyle.DangerSoft,
+                onClick = onConfirm,
+            )
         },
         dismissButton = {
             FlitioButton(text = stringResource(R.string.reset_id_cancel), onClick = onDismiss)

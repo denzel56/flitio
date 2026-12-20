@@ -15,9 +15,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.flitio.ui.theme.FlitioColors
 
 /**
- * Button fills of spec #1 («Дизайн»): `.btn` and `.btn-accent` of `styles.css`.
+ * Button fills of spec #1 («Дизайн»): `.btn` and `.btn-accent` of `styles.css`,
+ * plus [DangerSoft] — the pale-red action pair `--error-soft` / `--error`
+ * (issue #61).
  *
  * Blue is reserved for the two actions the spec allows it for — download and
  * address copy — so every other button on the screen is [FlitioButtonStyle.Neutral].
@@ -25,6 +28,14 @@ import androidx.compose.ui.unit.dp
 internal enum class FlitioButtonStyle {
     Neutral,
     Accent,
+    /**
+     * Pale red of a destructive action (issue #61: the «Сбросить» confirm;
+     * #63 reuses it for «Остановить»): `--error-soft` fill, `--error` label,
+     * a thin error-tinted border instead of Neutral's grey outline. Deliberately
+     * *not* `errorContainer` — that slot is solid `Error` with white content
+     * (PR #33, `contentColorFor` invariant).
+     */
+    DangerSoft,
 }
 
 /**
@@ -60,6 +71,16 @@ internal fun FlitioButton(
                     contentColor = MaterialTheme.colorScheme.onSurface,
                 )
             }
+
+            // Issue #61: the fill is the palette hex, not `errorContainer`
+            // (solid --error with white content, PR #33); the label is the
+            // saturated --error of the same red family.
+            FlitioButtonStyle.DangerSoft -> {
+                ButtonDefaults.buttonColors(
+                    containerColor = FlitioColors.ErrorSoft,
+                    contentColor = MaterialTheme.colorScheme.error,
+                )
+            }
         }
     Button(
         onClick = onClick,
@@ -68,7 +89,18 @@ internal fun FlitioButton(
         // `.btn`: border-radius 16 px, padding 10 px 18 px, 1 px border, no shadow.
         shape = MaterialTheme.shapes.medium,
         colors = colors,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        // `.btn` / issue #61: 1 dp, no shadow. Neutral and Accent keep the
+        // grey `--border`; DangerSoft gets a thin error-tinted stroke — «в тон
+        // фону, не яркая» — so the red family stays soft on any card behind it.
+        border =
+            BorderStroke(
+                1.dp,
+                if (style == FlitioButtonStyle.DangerSoft) {
+                    MaterialTheme.colorScheme.error.copy(alpha = 0.4f)
+                } else {
+                    MaterialTheme.colorScheme.outline
+                },
+            ),
         // 12 dp, not the page's `.btn` 18: block 1 of issue #58 puts two icon
         // pills side by side on a 361 dp screen. Measured on the device — a
         // shared button is 139 dp and «Копировать» needs ~85 dp, so at 18 dp
