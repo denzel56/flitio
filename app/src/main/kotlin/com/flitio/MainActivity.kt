@@ -313,12 +313,12 @@ fun MainScreen(
             // Block 3 — the informational plate (spec FR-6.3).
             item(key = "network-warning") { NetworkWarning() }
             // Block 4 — add a file from the phone: the app's main action,
-            // now the blue `.btn-accent` pill (issue #63 — the owner's
-            // redesign supersedes the mock's white one).
+            // the soft blue pill `.btn-accent` in pale form (issue #77 —
+            // the owner's redesign supersedes the mock's white one).
             item(key = "add-file") {
                 FlitioButton(
                     text = stringResource(R.string.add_file),
-                    style = FlitioButtonStyle.Accent,
+                    style = FlitioButtonStyle.AccentSoft,
                     icon = Icons.Rounded.Add,
                     onClick = { addFilesLauncher.launch(arrayOf("*/*")) },
                     modifier = Modifier.fillMaxWidth(),

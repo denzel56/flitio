@@ -10,8 +10,18 @@
   --text: #1F1E1D;
   --muted: #6E6E73;
   --accent: #6C8EF5;
+  /* Pale blue of the soft «Добавить» pill (issue #77): --accent at ~80%
+     transparency over white, mirrored by FlitioColors.AccentSoft. */
+  --accent-soft: #E1E8FD;
   --progress: #8FBF8F;
   --progress-light: #A8D5A2;
+  /* Pale green of the soft «Запустить» pill (issue #77): --progress at ~80%
+     transparency over white, mirrored by FlitioColors.ProgressSoft. */
+  --progress-soft: #E9F2E9;
+  /* Green label of that pill (issue #77, owner's call): --progress with the
+     lightness lowered for ~3.4:1 on --progress-soft, mirrored by
+     FlitioColors.StartText. */
+  --start-text: #4F8F4F;
   /* Active connection-card fill (issue #58, PR #59 review): the mock's
      #A8D5A2 read as a solid salad block on the device, the owner asked for
      "значительно бледнее" / "салатовый" — the palette had no paler green,

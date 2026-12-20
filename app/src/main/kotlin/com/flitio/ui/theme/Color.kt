@@ -38,11 +38,34 @@ object FlitioColors {
     /** CSS `--accent`: soft blue — download and copy-address only (spec #1). */
     val Accent = Color(0xFF6C8EF5)
 
+    /**
+     * CSS `--accent-soft`: pale blue fill of the soft «Добавить файл с телефона»
+     * pill (issue #77) — `--accent` at ~80 % transparency over white, the same
+     * derivation as `ErrorSoft` (#61).
+     */
+    val AccentSoft = Color(0xFFE1E8FD)
+
     /** CSS `--progress`: muted green fill — the only progress indicator. */
     val Progress = Color(0xFF8FBF8F)
 
     /** CSS `--progress-light`: lighter green for the "done" state. */
     val ProgressLight = Color(0xFFA8D5A2)
+
+    /**
+     * CSS `--progress-soft`: pale green fill of the soft «Запустить» pill
+     * (issue #77) — `--progress` at ~80 % transparency over white, the same
+     * derivation as `ErrorSoft` (#61).
+     */
+    val ProgressSoft = Color(0xFFE9F2E9)
+
+    /**
+     * CSS `--start-text`: the green label of the soft «Запустить» pill
+     * (issue #77, owner's call). `--progress` #8FBF8F on `ProgressSoft` is
+     * only ~1.8:1, so this is the same green with its lightness lowered —
+     * ~3.4:1, the band of the red/blue labels of the soft family. Not the
+     * dark `Text`: the owner wants the label green, not black (#77).
+     */
+    val StartText = Color(0xFF4F8F4F)
 
     /**
      * CSS `--card-active`: pale green fill of the active connection card

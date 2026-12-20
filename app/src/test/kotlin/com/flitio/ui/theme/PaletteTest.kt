@@ -41,8 +41,12 @@ class PaletteTest {
                 "--text" to FlitioColors.Text,
                 "--muted" to FlitioColors.Muted,
                 "--accent" to FlitioColors.Accent,
+                // Issue #77: pale tints of the soft button family.
+                "--accent-soft" to FlitioColors.AccentSoft,
                 "--progress" to FlitioColors.Progress,
                 "--progress-light" to FlitioColors.ProgressLight,
+                "--progress-soft" to FlitioColors.ProgressSoft,
+                "--start-text" to FlitioColors.StartText,
                 // Issue #58 / PR #59: one new hex for the active card fill.
                 "--card-active" to FlitioColors.CardActive,
                 "--error" to FlitioColors.Error,
