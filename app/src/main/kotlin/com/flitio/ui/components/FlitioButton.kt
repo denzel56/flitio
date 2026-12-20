@@ -18,25 +18,47 @@ import androidx.compose.ui.unit.dp
 import com.flitio.ui.theme.FlitioColors
 
 /**
- * Button fills of spec #1 («Дизайн»): `.btn` and `.btn-accent` of `styles.css`,
- * plus [DangerSoft] — the pale-red action pair `--error-soft` / `--error`
- * (issue #61).
+ * Button fills of spec #1 («Дизайн»): `.btn` of `styles.css`, plus the **soft
+ * family** (issues #61/#77) — a pale hue fill, a hue-tinted 1 dp border and a
+ * readable label, the phone twin of a flat pastel pill.
  *
  * Blue went to the app's main action — «Добавить файл с телефона» (issue #63,
- * which also removed the copy-address button the spec had paired with it) —
- * so every other button on the screen is [FlitioButtonStyle.Neutral].
+ * soft by #77, which also removed the copy-address button the spec had paired
+ * with it) — so unlisted buttons are [FlitioButtonStyle.Neutral] and warnings
+ * keep it too.
  */
 internal enum class FlitioButtonStyle {
+    /** White fill, grey `--border`, dark label — the outlined `.btn`. */
     Neutral,
-    Accent,
     /**
-     * Pale red of a destructive action (issue #61: the «Сбросить» confirm;
-     * #63 reuses it for «Остановить»): `--error-soft` fill, `--error` label,
-     * a thin error-tinted border instead of Neutral's grey outline. Deliberately
-     * *not* `errorContainer` — that slot is solid `Error` with white content
-     * (PR #33, `contentColorFor` invariant).
+     * Pale red of a destructive action (issue #61: the «Сбросить» confirm and
+     * «Остановить»): `--error-soft` fill, `--error` label, error-tinted border.
+     * Deliberately *not* `errorContainer` — that slot is solid `Error` with
+     * white content (PR #33, `contentColorFor` invariant).
      */
     DangerSoft,
+    /**
+     * Pale grey (issue #77): `--surface-2` fill, `--muted` label, a muted
+     * tinted border — the «Сбросить ID» pill and the dialog's «Отмена», the
+     * neutral sibling of [DangerSoft].
+     */
+    NeutralSoft,
+    /**
+     * Pale blue (issue #77): `--accent-soft` fill, `--accent` label and border
+     * — «Добавить файл с телефона», the main action in soft form. The label is
+     * ~2.5:1 on the fill, the same band as the owner-approved ~2.9:1 of
+     * [DangerSoft].
+     */
+    AccentSoft,
+    /**
+     * Pale green (issue #77): `--progress-soft` fill and a **new dark green**
+     * `StartText` label — «Запустить»/«Повторить». Not `--progress`: green on
+     * this fill is ~1.8:1 (the owner's #58 rejection applied to the card
+     * text), not `--text` either — the owner asked for the label green (#77).
+     * `StartText` = `--progress` with its hue kept and lightness lowered to
+     * ~3.4:1, the same band as the red/blue labels of this family.
+     */
+    ProgressSoft,
 }
 
 /**
@@ -59,13 +81,6 @@ internal fun FlitioButton(
 ) {
     val colors =
         when (style) {
-            FlitioButtonStyle.Accent -> {
-                ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                )
-            }
-
             FlitioButtonStyle.Neutral -> {
                 ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.surface,
@@ -73,13 +88,34 @@ internal fun FlitioButton(
                 )
             }
 
-            // Issue #61: the fill is the palette hex, not `errorContainer`
-            // (solid --error with white content, PR #33); the label is the
-            // saturated --error of the same red family.
+            // Issues #61/#77: the fill is the palette hex, never
+            // `errorContainer` (solid --error with white content, PR #33);
+            // each label is the readable member of its hue family.
             FlitioButtonStyle.DangerSoft -> {
                 ButtonDefaults.buttonColors(
                     containerColor = FlitioColors.ErrorSoft,
                     contentColor = MaterialTheme.colorScheme.error,
+                )
+            }
+
+            FlitioButtonStyle.NeutralSoft -> {
+                ButtonDefaults.buttonColors(
+                    containerColor = FlitioColors.Surface2,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            FlitioButtonStyle.AccentSoft -> {
+                ButtonDefaults.buttonColors(
+                    containerColor = FlitioColors.AccentSoft,
+                    contentColor = MaterialTheme.colorScheme.primary,
+                )
+            }
+
+            FlitioButtonStyle.ProgressSoft -> {
+                ButtonDefaults.buttonColors(
+                    containerColor = FlitioColors.ProgressSoft,
+                    contentColor = FlitioColors.StartText,
                 )
             }
         }
@@ -90,16 +126,18 @@ internal fun FlitioButton(
         // `.btn`: border-radius 16 px, padding 10 px 18 px, 1 px border, no shadow.
         shape = MaterialTheme.shapes.medium,
         colors = colors,
-        // `.btn` / issue #61: 1 dp, no shadow. Neutral and Accent keep the
-        // grey `--border`; DangerSoft gets a thin error-tinted stroke — «в тон
-        // фону, не яркая» — so the red family stays soft on any card behind it.
+        // `.btn` / issues #61/#77: 1 dp, no shadow. Neutral keeps the grey
+        // `--border`; every soft style gets a thin hue-tinted stroke — «в тон
+        // фону, не яркая» — so each pill stays soft on any card behind it.
         border =
             BorderStroke(
                 1.dp,
-                if (style == FlitioButtonStyle.DangerSoft) {
-                    MaterialTheme.colorScheme.error.copy(alpha = 0.4f)
-                } else {
-                    MaterialTheme.colorScheme.outline
+                when (style) {
+                    FlitioButtonStyle.DangerSoft -> MaterialTheme.colorScheme.error.copy(alpha = 0.4f)
+                    FlitioButtonStyle.NeutralSoft -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                    FlitioButtonStyle.AccentSoft -> MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
+                    FlitioButtonStyle.ProgressSoft -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.4f)
+                    else -> MaterialTheme.colorScheme.outline
                 },
             ),
         // 12 dp, not the page's `.btn` 18: block 1 of issue #58 puts two icon

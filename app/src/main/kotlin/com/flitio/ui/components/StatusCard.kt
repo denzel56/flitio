@@ -44,7 +44,9 @@ import com.flitio.server.ServerStatus
  * «Сбросить ID». The old full-width pill of #58 block 2 moved here, and the
  * «Копировать» button is gone (owner's call in #63) — the row is visible in
  * *every* state, because `Idle`/`Error` have no address to show but still
- * need «Запустить»/«Повторить» (spec FR-1.4).
+ * need «Запустить»/«Повторить» (spec FR-1.4). «Сбросить ID» itself shows
+ * only while `Running` (issue #77): there is nothing to reset without an
+ * address, and the owner asked for it gone when the server is stopped.
  *
  * Colour follows the state (owner's decisions — #58 and the PR #59 review):
  * `Running` paints the card **`secondaryContainer` — `--card-active`
@@ -176,7 +178,9 @@ internal fun StatusCard(
             // A): the server control of the old block 2 moved here, and an
             // address-less `Idle`/`Error` card must still offer «Запустить»/
             // «Повторить» (spec FR-1.4). «Копировать» is gone — the owner
-            // removed the button in #63.
+            // removed the button in #63. «Сбросить ID» shows **only while
+            // `Running`** (issue #77): outside it there is no address to
+            // reset, and alone in the row the control takes the full width.
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -188,13 +192,15 @@ internal fun StatusCard(
                     onRetry = onRetry,
                     modifier = Modifier.weight(1f),
                 )
-                FlitioButton(
-                    text = stringResource(R.string.reset_id_title),
-                    style = FlitioButtonStyle.Neutral,
-                    icon = Icons.Rounded.Refresh,
-                    onClick = { showResetDialog = true },
-                    modifier = Modifier.weight(1f),
-                )
+                if (running) {
+                    FlitioButton(
+                        text = stringResource(R.string.reset_id_title),
+                        style = FlitioButtonStyle.NeutralSoft,
+                        icon = Icons.Rounded.Refresh,
+                        onClick = { showResetDialog = true },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
         }
     }
@@ -268,7 +274,10 @@ private fun StatusLine(
  *
  * `Running` wears [FlitioButtonStyle.DangerSoft] — the pale red of #61 — so
  * the destructive stop reads apart from «Сбросить ID»'s neutral neighbour;
- * every other state is [FlitioButtonStyle.Neutral].
+ * every other state wears [FlitioButtonStyle.ProgressSoft] — the pale green
+ * with the green label of #77 («Запустить»/«Повторить», the app's start
+ * action). The transition labels are disabled, so Material's grey disabled
+ * colors show there.
  *
  * «Запустить»/«Повторить» pair two calls (issue #60): the screen first
  * re-requests the FGS session (`ContextCompat.startForegroundService` — after
@@ -297,7 +306,7 @@ private fun ServerControlButton(
         text = stringResource(labelRes),
         onClick = action,
         enabled = enabled,
-        style = if (status is ServerStatus.Running) FlitioButtonStyle.DangerSoft else FlitioButtonStyle.Neutral,
+        style = if (status is ServerStatus.Running) FlitioButtonStyle.DangerSoft else FlitioButtonStyle.ProgressSoft,
         icon = Icons.Rounded.PowerSettingsNew,
         modifier = modifier.fillMaxWidth(),
     )
@@ -332,7 +341,8 @@ internal fun errorCodeLabelRes(code: ServerErrorCode): Int =
 /**
  * «Сбросить ID» confirmation (issue #16). The confirm wears [FlitioButtonStyle.DangerSoft]
  * (issue #61) — pale red, so the destructive action reads apart from the
- * neutral «Отмена»; blue stays reserved for download/copy per spec #1.
+ * cancel; «Отмена» wears [FlitioButtonStyle.NeutralSoft] (issue #77), the
+ * same grey pill as the «Сбросить ID» button that opened this dialog.
  */
 @Composable
 private fun ResetIdDialog(
@@ -364,7 +374,11 @@ private fun ResetIdDialog(
             )
         },
         dismissButton = {
-            FlitioButton(text = stringResource(R.string.reset_id_cancel), onClick = onDismiss)
+            FlitioButton(
+                text = stringResource(R.string.reset_id_cancel),
+                style = FlitioButtonStyle.NeutralSoft,
+                onClick = onDismiss,
+            )
         },
     )
 }
