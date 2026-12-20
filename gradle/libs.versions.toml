@@ -44,6 +44,14 @@ desugar-jdk-libs = { group = "com.android.tools", name = "desugar_jdk_libs", ver
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-test-core = { group = "androidx.test", name = "core", version.ref = "androidx-test-core" }
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
+# issue #60: tap «Запустить»/«Повторить» in MainScreen and assert the FGS
+# request. The version rides the compose BOM (no pin of its own); test-only,
+# the APK is unaffected.
+compose-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4" }
+# Host activity of createComposeRule(): Robolectric resolves it through the
+# merged debug manifest (error "Unable to resolve activity for Intent"),
+# hence debugImplementation — the documented companion of ui-test-junit4.
+compose-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-test-manifest" }
 
 [bundles]
 

@@ -26,7 +26,8 @@ import com.flitio.R
  * [stopHttpServer] delegate to.
  *
  * Lifecycle:
- * - `MainActivity` starts it via `startForegroundService()` (FR-1.1);
+ * - `MainActivity` starts it via `startForegroundService()` (FR-1.1), and the
+ *   screen's «Запустить»/«Повторить» re-request the same session (issue #60);
  * - [onStartCommand] promotes to foreground immediately (the 5 s budget starts
  *   at `startForegroundService()`, so `startForeground()` comes first), then
  *   hands the server start to [startHttpServer] — a seam that only enqueues on

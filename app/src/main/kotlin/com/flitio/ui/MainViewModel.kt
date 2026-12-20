@@ -185,12 +185,20 @@ class MainViewModel(
 
     /**
      * Block 2 of issue #58 — «Запустить»: a manual start. `ServerLifecycle.start`
-     * already clears `explicitlyStopped`, so this is the only call the button
-     * needs; the reopen gate of #43 keeps working unchanged.
+     * already clears `explicitlyStopped`, so the reopen gate of #43 keeps
+     * working unchanged. The FGS session is *not* this method's business —
+     * the button requests it alongside (issue #60): after an explicit Stop
+     * the service is gone, and only `startForegroundService()` brings the
+     * notification and the foreground protection back.
      */
     fun startServer() = lifecycle.start()
 
-    /** [ServerControlButton] «Повторить» — FR-1.4: a failed bind can be retried. */
+    /**
+     * [ServerControlButton] «Повторить» — FR-1.4: a failed bind can be retried.
+     * Same pairing as [startServer] (issue #60): the screen re-requests the
+     * FGS session too — a retry after the service was torn down would
+     * otherwise restart the server without a session.
+     */
     fun retryStart() = lifecycle.start()
 
     /**
