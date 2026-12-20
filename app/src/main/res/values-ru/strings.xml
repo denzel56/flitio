@@ -10,7 +10,6 @@
     <string name="stop_server">Остановить</string>
     <!-- Блок 2 макета issue #58: та же кнопка управления в состоянии простоя. -->
     <string name="start_server">Запустить</string>
-    <string name="copy_address">Копировать</string>
     <string name="incoming_files">На телефон</string>
     <string name="outgoing_files">С телефона</string>
     <string name="add_file">Добавить файл с телефона</string>
@@ -42,7 +41,7 @@
     <!-- issue #16. TODO(ru): строки ниже сочинены агентом (спека #1 и issue #16
          молчат о формулировках) — нужны на утверждение владельца. Дословно из
          источников взяты только: «Порт занят» (спека #1, FR-1.4),
-         «Повторить»/«Скопировано» (словарь index.html, ревью PR #24),
+         «Повторить» (словарь index.html, ревью PR #24),
          «Полученные» (issue #40, решение владельца). -->
     <!-- issue #58: подпись состояния Running на карточке подключения. -->
     <string name="status_active">Активен</string>
@@ -53,7 +52,6 @@
     <string name="error_already_running">Сервер уже запущен</string>
     <string name="error_unknown">Не удалось запустить сервер</string>
     <string name="retry">Повторить</string>
-    <string name="address_copied">Скопировано</string>
     <string name="address_fallback_hint">Служба .local недоступна в этой сети — используйте IP-адрес</string>
     <string name="name_conflict_warning">Имя адреса уже занято — сгенерирован новый ID, используйте новый адрес</string>
     <!-- issue #32: отказ в ACCESS_LOCAL_NETWORK на Android 17+ (API 37) —

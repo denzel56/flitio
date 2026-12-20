@@ -22,8 +22,9 @@ import com.flitio.ui.theme.FlitioColors
  * plus [DangerSoft] — the pale-red action pair `--error-soft` / `--error`
  * (issue #61).
  *
- * Blue is reserved for the two actions the spec allows it for — download and
- * address copy — so every other button on the screen is [FlitioButtonStyle.Neutral].
+ * Blue went to the app's main action — «Добавить файл с телефона» (issue #63,
+ * which also removed the copy-address button the spec had paired with it) —
+ * so every other button on the screen is [FlitioButtonStyle.Neutral].
  */
 internal enum class FlitioButtonStyle {
     Neutral,
@@ -103,8 +104,10 @@ internal fun FlitioButton(
             ),
         // 12 dp, not the page's `.btn` 18: block 1 of issue #58 puts two icon
         // pills side by side on a 361 dp screen. Measured on the device — a
-        // shared button is 139 dp and «Копировать» needs ~85 dp, so at 18 dp
-        // the label broke mid-word («Копироват / ь»).
+        // shared button is 139 dp and a label needs ~85 dp of it, so at 18 dp
+        // a long label broke mid-word («Копироват / ь» with the old «Копировать»,
+        // removed by #63). The same padding keeps #63's «Остановить»/
+        // «Сбросить ID» pair on one line.
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
     ) {
         if (icon != null) {
