@@ -10,7 +10,6 @@
     <string name="stop_server">Stop</string>
     <!-- Block 2 of issue #58: the same control button in its idle state. -->
     <string name="start_server">Start</string>
-    <string name="copy_address">Copy</string>
     <string name="incoming_files">To phone</string>
     <string name="outgoing_files">From phone</string>
     <string name="add_file">Add file from phone</string>
@@ -49,9 +48,8 @@
     <string name="error_port_in_use">Port is busy</string>
     <string name="error_already_running">Server is already running</string>
     <string name="error_unknown">Could not start the server</string>
-    <!-- issue #16: AddressCard copy/open + reset-id dialog. -->
+    <!-- issue #16: AddressCard actions + reset-id dialog. -->
     <string name="retry">Retry</string>
-    <string name="address_copied">Copied</string>
     <string name="address_fallback_hint">mDNS is unavailable on this network — use the IP address</string>
     <string name="name_conflict_warning">The address name was already taken — a new ID was generated, use the new address</string>
     <!-- issue #32: ACCESS_LOCAL_NETWORK refused on Android 17+ (API 37) —

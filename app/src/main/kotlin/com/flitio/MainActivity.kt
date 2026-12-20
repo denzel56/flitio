@@ -55,7 +55,7 @@ import com.flitio.server.ServerStatus
 import com.flitio.ui.MainViewModel
 import com.flitio.ui.components.FilesCard
 import com.flitio.ui.components.FlitioButton
-import com.flitio.ui.components.ServerControlButton
+import com.flitio.ui.components.FlitioButtonStyle
 import com.flitio.ui.components.StatusCard
 import com.flitio.ui.theme.FlitioTheme
 
@@ -267,25 +267,19 @@ fun MainScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // Block 1 of issue #58 — connection card: status, address, actions.
+            // The server control lives inside it now (issue #63, variant A).
             item(key = "status") {
                 StatusCard(
                     status = status,
                     onResetId = viewModel::resetAppId,
-                )
-            }
-
-            // Block 2 — server control as its own full-width pill, so the card
-            // above no longer has to carry a button (issue #58).
-            item(key = "server-control") {
-                // issue #60: a manual start/retry must also (re)create the FGS
-                // session — after «Остановить» (or an idle-timer stop) the
-                // service is destroyed, and `lifecycle.start()` alone would run
-                // the server with no notification and no foreground protection.
-                // Same call as `MainActivity.onStart()`; with a live service it
-                // is idempotent (`onStartCommand` → `startForeground` → the
-                // guarded `lifecycle.start()`), so the two calls may overlap.
-                ServerControlButton(
-                    status = status,
+                    // issue #60: a manual start/retry must also (re)create the
+                    // FGS session — after «Остановить» (or an idle-timer stop)
+                    // the service is destroyed, and `lifecycle.start()` alone
+                    // would run the server with no notification and no
+                    // foreground protection. Same call as `MainActivity.onStart()`;
+                    // with a live service it is idempotent (`onStartCommand` →
+                    // `startForeground` → the guarded `lifecycle.start()`), so
+                    // the two calls may overlap.
                     onStart = {
                         ContextCompat.startForegroundService(context, ServerService.startIntent(context))
                         viewModel.startServer()
@@ -298,8 +292,10 @@ fun MainScreen(
                 )
             }
 
-            // Warnings sit between blocks 2 and 3: the mock's own five blocks
-            // stay adjacent, and every "something is wrong" row is grouped.
+            // Warnings sit between block 1 and block 3: the mock's own five
+            // blocks stay adjacent, and every "something is wrong" row is
+            // grouped. (Block 2 of the mock — the server-control pill — moved
+            // into the card by issue #63.)
             if (nameConflict) {
                 item(key = "name-conflict") { NameConflictWarning() }
             }
@@ -316,10 +312,13 @@ fun MainScreen(
             }
             // Block 3 — the informational plate (spec FR-6.3).
             item(key = "network-warning") { NetworkWarning() }
-            // Block 4 — add a file from the phone.
+            // Block 4 — add a file from the phone: the app's main action,
+            // now the blue `.btn-accent` pill (issue #63 — the owner's
+            // redesign supersedes the mock's white one).
             item(key = "add-file") {
                 FlitioButton(
                     text = stringResource(R.string.add_file),
+                    style = FlitioButtonStyle.Accent,
                     icon = Icons.Rounded.Add,
                     onClick = { addFilesLauncher.launch(arrayOf("*/*")) },
                     modifier = Modifier.fillMaxWidth(),

@@ -1,6 +1,7 @@
 package com.flitio
 
 import android.content.Context
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -151,6 +152,13 @@ class MainScreenStartTest {
         composeRule.onNodeWithText(app.getString(R.string.start_server)).performClick()
 
         assertFgsRequested("«Запустить»")
+
+        // Issue #63 (variant A): the server control lives in the connection
+        // card now — once `Running`, the row offers «Остановить» (the
+        // pale-red DangerSoft pill) where the old block-2 pill used to be.
+        awaitStatus(lifecycle) { it is ServerStatus.Running }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(app.getString(R.string.stop_server)).assertIsDisplayed()
     }
 
     @Test

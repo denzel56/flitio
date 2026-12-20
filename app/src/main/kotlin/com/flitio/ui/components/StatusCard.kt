@@ -1,6 +1,5 @@
 package com.flitio.ui.components
 
-import android.content.ClipData
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.AlertDialog
@@ -22,34 +20,31 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalClipboard
-import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.flitio.R
 import com.flitio.network.Addresses
 import com.flitio.server.ServerErrorCode
 import com.flitio.server.ServerStatus
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-
-/** How long the copy button shows its «Copied» label — same as the page (1.5 s). */
-private const val COPIED_LABEL_MILLIS = 1_500L
 
 /**
  * Block 1 of the screen redesign (issue #58): one **connection card** that
  * merges the old `StatusCard` and `AddressCard` — status indicator, the
- * `.local` address large, `IP:port` under it and the two action buttons in
- * one row. `AddressCard.kt` is gone; its dialog moved here.
+ * `.local` address large, `IP:port` under it and the action row in
+ * one card. `AddressCard.kt` is gone; its dialog moved here.
+ *
+ * The action row (issue #63, variant A) carries the **server control** and
+ * «Сбросить ID». The old full-width pill of #58 block 2 moved here, and the
+ * «Копировать» button is gone (owner's call in #63) — the row is visible in
+ * *every* state, because `Idle`/`Error` have no address to show but still
+ * need «Запустить»/«Повторить» (spec FR-1.4).
  *
  * Colour follows the state (owner's decisions — #58 and the PR #59 review):
  * `Running` paints the card **`secondaryContainer` — `--card-active`
@@ -67,9 +62,7 @@ private const val COPIED_LABEL_MILLIS = 1_500L
  * state is carried by the indicator disc instead.
  *
  * The large line carries **the port** — `flitio-<id>.local:<port>` (#54: an
- * address without a port does not open), and copy takes `https://` + that same
- * string (issue #45: only TLS is served), so whatever is copied always opens.
- * It is `headlineSmall` (24 sp)
+ * address without a port does not open). It is `headlineSmall` (24 sp)
  * with `maxLines = 1` — one line, as the owner asked: the id is a fixed 4
  * chars, so the string is always 23 characters; measured on the device it is
  * 210 dp at 20 sp and 294 dp at 28 sp against the 289 dp the card gives, so
@@ -83,6 +76,9 @@ private const val COPIED_LABEL_MILLIS = 1_500L
 internal fun StatusCard(
     status: ServerStatus,
     onResetId: () -> Unit,
+    onStart: () -> Unit,
+    onStop: () -> Unit,
+    onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val running = status is ServerStatus.Running
@@ -101,17 +97,7 @@ internal fun StatusCard(
             null
         }
 
-    val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
-    var copied by remember { mutableStateOf(false) }
     var showResetDialog by remember { mutableStateOf(false) }
-
-    LaunchedEffect(copied) {
-        if (copied) {
-            delay(COPIED_LABEL_MILLIS)
-            copied = false
-        }
-    }
 
     if (showResetDialog) {
         ResetIdDialog(
@@ -154,9 +140,6 @@ internal fun StatusCard(
             StatusLine(status = status, running = running)
 
             if (primary != null) {
-                // The scheme the browser opens (issue #45): CIO serves only
-                // TLS, so a copied `http://` address would never connect.
-                val target = "https://$primary"
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     // Long-press on the address is still a second way to the
                     // «Сбросить ID» dialog (issue #16, kept by #47).
@@ -188,31 +171,30 @@ internal fun StatusCard(
                         )
                     }
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    FlitioButton(
-                        text = stringResource(if (copied) R.string.address_copied else R.string.copy_address),
-                        style = FlitioButtonStyle.Accent,
-                        icon = Icons.Rounded.ContentCopy,
-                        onClick = {
-                            // Clipboard has only the suspend setClipEntry
-                            // (compose-ui 1.8+): text goes in as a ClipData
-                            // converted to ClipEntry.
-                            scope.launch { clipboard.setClipEntry(ClipData.newPlainText(null, target).toClipEntry()) }
-                            copied = true
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                    FlitioButton(
-                        text = stringResource(R.string.reset_id_title),
-                        style = FlitioButtonStyle.Neutral,
-                        icon = Icons.Rounded.Refresh,
-                        onClick = { showResetDialog = true },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
+            }
+            // The action row — visible in *every* state (issue #63, variant
+            // A): the server control of the old block 2 moved here, and an
+            // address-less `Idle`/`Error` card must still offer «Запустить»/
+            // «Повторить» (spec FR-1.4). «Копировать» is gone — the owner
+            // removed the button in #63.
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                ServerControlButton(
+                    status = status,
+                    onStart = onStart,
+                    onStop = onStop,
+                    onRetry = onRetry,
+                    modifier = Modifier.weight(1f),
+                )
+                FlitioButton(
+                    text = stringResource(R.string.reset_id_title),
+                    style = FlitioButtonStyle.Neutral,
+                    icon = Icons.Rounded.Refresh,
+                    onClick = { showResetDialog = true },
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
     }
@@ -278,11 +260,15 @@ private fun StatusLine(
 }
 
 /**
- * Block 2 of the redesign (issue #58): server control **outside** the card,
- * one full-width pill with a power icon — «Остановить» while `Running`,
- * «Запустить» while `Idle`, «Повторить» after a failed start. The two
- * transition states show their pending label disabled, so a tap can never race
- * the state machine.
+ * The server-control pill, now **inside the connection card** (issue #63,
+ * variant A — the owner's pick over the #58 block-2 layout): «Остановить»
+ * while `Running`, «Запустить» while `Idle`, «Повторить» after a failed
+ * start. The two transition states show their pending label disabled, so a
+ * tap can never race the state machine.
+ *
+ * `Running` wears [FlitioButtonStyle.DangerSoft] — the pale red of #61 — so
+ * the destructive stop reads apart from «Сбросить ID»'s neutral neighbour;
+ * every other state is [FlitioButtonStyle.Neutral].
  *
  * «Запустить»/«Повторить» pair two calls (issue #60): the screen first
  * re-requests the FGS session (`ContextCompat.startForegroundService` — after
@@ -292,7 +278,7 @@ private fun StatusLine(
  * of #43). Both calls are idempotent with a live service.
  */
 @Composable
-internal fun ServerControlButton(
+private fun ServerControlButton(
     status: ServerStatus,
     onStart: () -> Unit,
     onStop: () -> Unit,
@@ -311,6 +297,7 @@ internal fun ServerControlButton(
         text = stringResource(labelRes),
         onClick = action,
         enabled = enabled,
+        style = if (status is ServerStatus.Running) FlitioButtonStyle.DangerSoft else FlitioButtonStyle.Neutral,
         icon = Icons.Rounded.PowerSettingsNew,
         modifier = modifier.fillMaxWidth(),
     )
