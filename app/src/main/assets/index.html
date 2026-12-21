@@ -47,14 +47,11 @@
     <p id="waiting-error" role="alert" hidden></p>
   </section>
 
+  <!-- Issue #69: only phone→PC files are shown here («Полученные»);
+       files sent to the phone are not rendered in the browser at all. -->
   <section class="card" id="files-section" hidden>
-    <h2 data-i18n="files_title"></h2>
-    <div id="incoming-group" hidden>
-      <h3 data-i18n="incoming_group"></h3>
-      <ul id="incoming-list"></ul>
-    </div>
     <div id="outgoing-group" hidden>
-      <h3 data-i18n="outgoing_group"></h3>
+      <h2 data-i18n="outgoing_group"></h2>
       <ul id="outgoing-list"></ul>
     </div>
     <div id="empty-state" hidden>

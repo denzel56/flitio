@@ -50,7 +50,6 @@ body {
 /* Typography sizes of spec #1: 28 / 20 / 15 / 13. */
 h1 { font-size: 28px; font-weight: 600; margin: 0; }
 h2 { font-size: 20px; font-weight: 600; margin: 0 0 16px; }
-h3 { font-size: 15px; font-weight: 600; margin: 20px 0 8px; }
 p { margin: 8px 0; }
 
 /* No `!important` here: `#drop-overlay` and `#toast` are id selectors
