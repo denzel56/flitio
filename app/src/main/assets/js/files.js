@@ -10,8 +10,6 @@ import { connection, timeoutSignal } from './connection.js';
 
 const FILE_ID_PATTERN = /^[a-f0-9]{6,32}$/;
 
-const incomingGroup = document.querySelector('#incoming-group');
-const incomingList = document.querySelector('#incoming-list');
 const outgoingGroup = document.querySelector('#outgoing-group');
 const outgoingList = document.querySelector('#outgoing-list');
 const emptyState = document.querySelector('#empty-state');
@@ -28,7 +26,7 @@ export function isFilesRefreshNeeded() {
   return filesRefreshNeeded;
 }
 
-/** Refresh both groups from the server; guarded so polls and clicks never overlap. */
+/** Refresh the file list from the server; guarded so polls and clicks never overlap. */
 export function refreshFiles() {
   if (filesRequestInFlight || !connection.isOnline) {
     return;
@@ -55,13 +53,12 @@ export function refreshFiles() {
 }
 
 function renderFiles(fileList) {
-  const incomingFiles = Array.isArray(fileList.incoming) ? fileList.incoming : [];
+  /* Issue #69: incoming[] (files sent to the phone) is deliberately not
+     rendered — the browser only shows what it received from the phone. */
   const outgoingFiles = Array.isArray(fileList.outgoing) ? fileList.outgoing : [];
-  renderFileGroup(incomingList, incomingFiles);
   renderFileGroup(outgoingList, outgoingFiles);
-  incomingGroup.hidden = incomingFiles.length === 0;
   outgoingGroup.hidden = outgoingFiles.length === 0;
-  emptyState.hidden = incomingFiles.length > 0 || outgoingFiles.length > 0;
+  emptyState.hidden = outgoingFiles.length > 0;
 }
 
 function renderFileGroup(listElement, files) {

@@ -22,9 +22,9 @@ const TEXT = {
     queue_title: 'Очередь загрузки',
     waiting_title: 'Ожидание телефона…',
     waiting_hint: 'Откройте приложение на телефоне — вкладка подключится сама.',
-    files_title: 'Все файлы',
-    incoming_group: 'На телефон',
-    outgoing_group: 'С телефона',
+    /* Issue #69: no section title, no «На телефон» block — the browser only
+       lists files it received from the phone. */
+    outgoing_group: 'Полученные',
     no_files: 'Нет файлов',
     no_files_description: 'Перетащите файлы или папку с ПК, либо выберите файл с телефона',
     download: 'Скачать',
@@ -56,9 +56,7 @@ const TEXT = {
     queue_title: 'Upload queue',
     waiting_title: 'Waiting for phone…',
     waiting_hint: 'Open the app on the phone — this tab will reconnect on its own.',
-    files_title: 'All files',
-    incoming_group: 'To phone',
-    outgoing_group: 'From phone',
+    outgoing_group: 'Received',
     no_files: 'No files',
     no_files_description: 'Drag files or a folder from PC or select from phone',
     download: 'Download',
