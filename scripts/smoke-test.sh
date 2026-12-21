@@ -303,8 +303,13 @@ printf '%s' "$headers" | grep -qi '^HTTP/.* 200' || fail "/styles.css status not
 printf '%s' "$headers" | grep -qi '^content-type:.*text/css' || fail "/styles.css not text/css: $headers"
 curl -fsS "$BASE/js/app.js" | grep -q 'initialize' || fail "GET /js/app.js has no module marker"
 
+step "GET /favicon.ico (issue #81)"
+headers="$(curl -fsSI "$BASE/favicon.ico")" || fail "GET /favicon.ico"
+printf '%s' "$headers" | grep -qi '^HTTP/.* 200' || fail "/favicon.ico status not 200: $headers"
+printf '%s' "$headers" | grep -qi '^content-type:.*image/x-icon' || fail "/favicon.ico not image/x-icon: $headers"
+
 step "Cache-Control: no-store on success responses"
-for path in /status /files / /styles.css; do
+for path in /status /files / /styles.css /favicon.ico; do
   headers="$(curl -sS -D - -o /dev/null "$BASE$path")" || fail "headers for $path"
   printf '%s' "$headers" | grep -qi '^cache-control: no-store' || fail "$path missing Cache-Control: no-store: $headers"
 done
