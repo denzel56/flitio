@@ -8,7 +8,6 @@ import android.util.Log
 import com.flitio.network.Addresses
 import com.flitio.network.NetworkMonitor
 import com.flitio.network.WifiState
-import com.flitio.network.lanIpv4
 import com.flitio.storage.AppIdManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -338,11 +337,25 @@ class MdnsAdvertiser(
             port = this@MdnsAdvertiser.port
         }
 
-    /** Publishes the model every consumer reads; [localName] only when it resolves. */
+    /**
+     * Publishes the model every consumer reads; [localName] only when it
+     * resolves. The `lanIpv4()` fallback is deliberately gone (issue #79):
+     * on `NoWifi` it could hand back a mobile-network address the computer
+     * cannot reach — [WifiState.NoWifi] answers an empty `ipv4` and sets
+     * [Addresses.wifiOff], so the UI asks for Wi-Fi instead of showing a
+     * useless IP.
+     */
     private fun publishAddresses() {
-        val ip = (networkMonitor.wifiState.value as? WifiState.WifiConnected)?.ipv4 ?: lanIpv4() ?: ""
+        val wifiState = networkMonitor.wifiState.value
+        val ip = (wifiState as? WifiState.WifiConnected)?.ipv4 ?: ""
         val localName = if (responder.isAdvertising) hostName() else null
-        _addresses.value = Addresses(localName = localName, ipv4 = ip, port = port)
+        _addresses.value =
+            Addresses(
+                localName = localName,
+                ipv4 = ip,
+                port = port,
+                wifiOff = wifiState == WifiState.NoWifi,
+            )
     }
 
     private fun acquireMulticastLock() {

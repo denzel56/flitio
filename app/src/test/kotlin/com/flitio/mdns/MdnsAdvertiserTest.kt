@@ -164,6 +164,7 @@ class MdnsAdvertiserTest {
         assertEquals(wifiIp, addresses.ipv4)
         assertEquals(17321, addresses.port)
         assertEquals("$wifiIp:17321", addresses.ipPort)
+        assertFalse("issue #79: Wi-Fi is up, so the wifi-off state is off", addresses.wifiOff)
 
         // FR-2.1: the DNS-SD service is registered with NsdManager (shadowed,
         // confirmed inline by the direct callback executor).
@@ -202,6 +203,11 @@ class MdnsAdvertiserTest {
 
         assertEquals(WifiState.NoWifi, networkMonitor.wifiState.value)
         assertNull(advertiser.addresses.value.localName)
+        // Issue #79: no address from another network may survive the Wi-Fi
+        // loss — `ipv4` must be empty (the lanIpv4 fallback must not fire on
+        // NoWifi) and the flag tells the UI to ask for Wi-Fi.
+        assertEquals("", advertiser.addresses.value.ipv4)
+        assertTrue("issue #79: NoWifi must be flagged for the UI", advertiser.addresses.value.wifiOff)
         assertNull(shadowOf(nsdManager).getRegistrationListener(expectedServiceInfo()))
         assertEquals(1, responder.stopCalls)
         assertTrue("the lock is held while the server runs", multicastLock.isHeld)
@@ -214,6 +220,8 @@ class MdnsAdvertiserTest {
             shadowOf(nsdManager).getRegistrationListener(expectedServiceInfo()),
         )
         assertEquals("flitio-${appIdManager.idValue}.local", advertiser.addresses.value.localName)
+        assertFalse("issue #79: the flag clears when Wi-Fi returns", advertiser.addresses.value.wifiOff)
+        assertEquals(wifiIp, advertiser.addresses.value.ipv4)
     }
 
     @Test

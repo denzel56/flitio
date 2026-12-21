@@ -53,6 +53,10 @@
     <string name="error_unknown">Не удалось запустить сервер</string>
     <string name="retry">Повторить</string>
     <string name="address_fallback_hint">Служба .local недоступна в этой сети — используйте IP-адрес</string>
+    <!-- issue #79: Wi-Fi выключен — карточка подключения не показывает адрес
+         из чужой сети (IP сотового недостижим с ПК), а просит включить Wi-Fi. -->
+    <string name="wifi_off_title">Включите Wi-Fi</string>
+    <string name="wifi_off_hint">Без Wi-Fi компьютер не сможет подключиться к телефону</string>
     <string name="name_conflict_warning">Имя адреса уже занято — сгенерирован новый ID, используйте новый адрес</string>
     <!-- issue #32: отказ в ACCESS_LOCAL_NETWORK на Android 17+ (API 37) —
          система блокирует входящие соединения с компьютера. -->
