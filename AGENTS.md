@@ -117,15 +117,16 @@ app/src/main/kotlin/com/flitio/
 
 app/src/main/assets/               — фронтенд без сборки (ванильный JS):
 │ index.html (разметка), styles.css (палитра в CSS-переменных),
-│ js/*.js (нативные ES-модули, js/app.js — точка входа)
+│ js/*.js (нативные ES-модули, js/app.js — точка входа),
+│ favicon.ico + favicon-32.png + apple-touch-icon.png (issue #81)
 scripts/smoke-test.sh               — e2e проверка
 scripts/frontend/*.test.mjs         — node-тесты фронтенда (ESM-модули assets/js
 │                                     объявляет корневой package.json, не APK)
-docs/design/flitio-icon-folder.png — исходник иконки приложения (растр владельца;
-│                                     из него генерируются mipmap-* и drawable-*dpi,
-│                                     см. issue #46). Файл .svg рядом — обёртка с тем
-│                                     же растром (base64), НЕ вектор; менять иконку
-│                                     надо в PNG или сразу в res/
+docs/design/Flitio-icon-new.png — исходник иконки приложения (растр RGBA
+│                                     владельца; из него генерируются mipmap-*,
+│                                     drawable-*dpi и favicon (issues #46, #81,
+│                                     скрипт build/icon-gen/icon_gen81.py);
+│                                     менять иконку надо в PNG или сразу в res/
 ```
 
 ### HTTP API — границы и семантика

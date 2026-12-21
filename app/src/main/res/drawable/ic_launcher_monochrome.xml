@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Issue #46: monochrome layer (Android 13+ themed icons) — white folder
-     silhouette with the two transfer arrows knocked out (evenOdd). Content
-     stays inside the 66dp safe zone of the 108dp adaptive-icon canvas. -->
+<!-- Issue #81: monochrome layer (Android 13+ themed icons) redrawn for the
+     new artwork (docs/design/Flitio-icon-new.png): the folder silhouette with
+     the two transfer arrows knocked out (evenOdd). The outline is the traced
+     silhouette of the new source scaled so its farthest point sits ≈ 33dp
+     from the centre — inside the 66dp safe zone of the 108dp adaptive-icon
+     canvas (same rule as the generated ic_launcher_foreground.png). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
@@ -10,5 +13,5 @@
     <path
         android:fillType="evenOdd"
         android:fillColor="#FFFFFFFF"
-        android:pathData="M22,40 Q22,34 28,34 L50,34 Q56,34 58,39 L61,42 L80,42 Q86,42 86,48 L86,80 Q86,86 80,86 L28,86 Q22,86 22,80 Z M34,50 L64,50 L64,44 L78,53 L64,62 L64,56 L34,56 Z M74,64 L44,64 L44,58 L30,67 L44,76 L44,70 L74,70 Z" />
+        android:pathData="M30.7,31.7 L45.9,31.7 L51.2,37.1 L76.5,37.1 Q79.7,37.1 79.7,40.3 L79.7,44 Q81.1,44 81.1,47.3 L81.1,67.4 Q81.1,76.3 72.3,76.3 L31,76.3 Q26.9,76.3 26.9,72.2 L26.9,35.5 Q26.9,31.7 30.7,31.7 Z M60,47.6 L60,51.4 L48,51.4 A2.1,2.1 0 0 0 48,55.6 L60,55.6 L60,59.4 L67.5,54.3 Q68.7,53.5 67.5,52.7 Z M47.7,57.1 L47.7,61.1 L59.1,61.1 A2.1,2.1 0 0 1 59.1,65.3 L47.7,65.3 L47.7,69.3 L39.3,64 Q38,63.2 39.3,62.4 Z" />
 </vector>
