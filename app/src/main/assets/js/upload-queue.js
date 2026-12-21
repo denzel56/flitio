@@ -64,6 +64,7 @@ export function addFiles(items) {
       errorCode: tooLarge ? 'file_too_large' : null,
       errorPayload: tooLarge ? { error: 'file_too_large', limit_bytes: connection.maxFileSize } : null,
       request: null,
+      cancelled: false,
       fillElement: null,
       metaElement: null,
     });
@@ -132,7 +133,7 @@ function startUpload(item) {
   request.onload = () => handleUploadLoad(item);
   request.onerror = () => failUpload(item, 'network_error', null);
   request.ontimeout = () => failUpload(item, 'network_error', null);
-  request.onabort = () => failUpload(item, 'network_error', null);
+  request.onabort = () => handleUploadAbort(item);
 
   const formData = new FormData();
   /* Issue #44: `dir` must precede `file` — the server reads multipart parts
@@ -141,6 +142,9 @@ function startUpload(item) {
   if (item.relativePath) {
     formData.append('dir', item.relativePath);
   }
+  /* Issue #67: the exact file size — the server treats a stream that ends
+     short of it as an aborted upload and cleans up the partial file. */
+  formData.append('size', String(item.fileObject.size));
   formData.append('file', item.fileObject, item.fileObject.name);
   request.send(formData);
 }
@@ -237,6 +241,32 @@ function removeQueueItem(item) {
     uploadQueue.splice(itemIndex, 1);
   }
   renderQueue();
+}
+
+/** Cancel the in-flight upload (issue #67): the abort closes the connection
+ *  mid-body, the server sees a short read against the declared size and
+ *  cleans up the partial file; the row is dropped by handleUploadAbort. */
+function cancelUpload(item) {
+  if (item.state !== 'uploading' || !item.request) {
+    return;
+  }
+  item.cancelled = true;
+  item.request.abort();
+}
+
+function handleUploadAbort(item) {
+  if (item.cancelled) {
+    releaseUploadSlot(item);
+    const itemIndex = uploadQueue.indexOf(item);
+    if (itemIndex >= 0) {
+      uploadQueue.splice(itemIndex, 1);
+    }
+    renderQueue();
+    pumpUploadQueue();
+    return;
+  }
+  /* An abort we did not request keeps the old path (issue #67). */
+  failUpload(item, 'network_error', null);
 }
 
 function renderQueue() {
@@ -385,7 +415,9 @@ function buildQueueRow(item) {
     }
     fillElement.style.width = item.state === 'done' ? '100%' : '0%';
   }
-  if (item.state !== 'uploading') {
+  if (item.state === 'uploading') {
+    actionsElement.append(buildCancelButton(item));
+  } else {
     actionsElement.append(buildRemoveButton(item));
   }
   bottomRow.append(metaElement, actionsElement);
@@ -435,10 +467,18 @@ function buildActionButton(label, onClick) {
   return button;
 }
 
-function buildRemoveButton(item) {
-  const button = buildActionButton('✕', () => removeQueueItem(item));
+function buildIconButton(labelKey, onClick) {
+  const button = buildActionButton('✕', onClick);
   button.className = 'btn btn-neutral btn-sm btn-icon';
-  button.setAttribute('aria-label', text('remove_item'));
-  button.title = text('remove_item');
+  button.setAttribute('aria-label', text(labelKey));
+  button.title = text(labelKey);
   return button;
+}
+
+function buildRemoveButton(item) {
+  return buildIconButton('remove_item', () => removeQueueItem(item));
+}
+
+function buildCancelButton(item) {
+  return buildIconButton('cancel_upload', () => cancelUpload(item));
 }

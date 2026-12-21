@@ -83,7 +83,7 @@ class FileRepositoryTest {
         val id1 =
             fileRepository.saveFile(
                 fileName = "free.txt",
-                contentLength = 4L,
+                contentLength = 3L,
                 inputStream = inputStreamOf("one"),
             )
         val uri1 = fileRepository.getFileUri(id1)!!
@@ -246,22 +246,23 @@ class FileRepositoryTest {
     }
 
     @Test
-    fun `metadata and store record the actual written size, not the declared one`() {
-        // A streamed HTTP upload cannot know the file size upfront: the declared
-        // value is only an upper-bound hint (multipart framing makes it larger
-        // than the file), the authoritative size is what was actually written.
-        val savedId =
+    fun `declared size larger than the written bytes fails as a truncated upload`() {
+        // Issue #67: the client declares the exact file size; a stream that
+        // ends early (the connection aborted mid-upload) must not become a
+        // visible file — the same cleanup as 413/507.
+        assertThrows(FileRepository.FileSaveException.WriteFailed::class.java) {
             fileRepository.saveFile(
                 fileName = "streamed.bin",
                 contentLength = 1000L,
                 inputStream = inputStreamOf("abc"),
             )
+        }
 
-        val metadata = fileRepository.getFileMetadata(savedId)
-        assertEquals(3L, metadata!!.size)
-
-        val uri = fileRepository.getFileUri(savedId)!!
-        assertEquals(3L, storage.size(uri))
+        // The pending row is deleted; markComplete and metadata never happen
+        assertEquals(listOf("insert", "write", "delete"), storage.callLog)
+        assertTrue(storage.allIds().isEmpty())
+        assertTrue(fileRepository.getActiveFilesList().isEmpty())
+        assertTrue(fileRepository.getVisibleFiles().isEmpty())
     }
 
     @Test
