@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Issue #46: adaptive launcher icon. Foreground — the owner's artwork at
-     80% of the 108dp canvas (content inside the 66dp safe zone), background —
-     solid brand blue, monochrome — themed-icon glyph. -->
+<!-- Issue #46 + #81: adaptive launcher icon. Foreground — the owner's
+     artwork (docs/design/Flitio-icon-new.png) scaled into the 66dp safe
+     zone of the 108dp canvas (build/icon-gen/icon_gen81.py), background —
+     ic_launcher_background (#030718, the owner's pick in #81), monochrome —
+     themed-icon glyph. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@color/ic_launcher_background" />
     <foreground android:drawable="@drawable/ic_launcher_foreground" />
