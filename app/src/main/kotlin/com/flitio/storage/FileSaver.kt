@@ -3,6 +3,7 @@ package com.flitio.storage
 import android.content.Context
 import android.net.Uri
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.util.UUID
 
@@ -25,9 +26,12 @@ internal class FileSaver(
      * Save a file to the device's `Download/flitio` directory (optionally into
      * a subfolder, issue #44); returns the unique file id.
      *
-     * @param contentLength declared size in bytes, or null when a streamed
-     *   upload cannot know it upfront; above [maxBytes] it is rejected before
-     *   any store access, unknown size is enforced while streaming.
+     * @param contentLength exact file size declared by the client (the `size`
+     *   field of `POST /upload`, issue #67), or null when unknown; a stream
+     *   that ends at a different size is a truncated upload (the connection
+     *   aborted mid-request) → [FileRepository.FileSaveException.WriteFailed]
+     *   and the pending file is cleaned up. Above [maxBytes] it is rejected
+     *   before any store access, unknown size is enforced while streaming.
      * @param maxBytes per-file limit; the streaming copy enforces it on actual bytes.
      * @param dir folder inside `Download/flitio/` ('' = root); validated by
      *   [FileNames.sanitizeDirPath] before any store access, so an unsafe path
@@ -81,6 +85,16 @@ internal class FileSaver(
 
         try {
             val actualSize = writeFileContent(stored.uri, inputStream, maxBytes)
+            // Issue #67: an aborted connection ends the stream early and looks
+            // like a normal EOF to the copy — but the client declared the exact
+            // file size, so a short read is a truncated upload, never a file.
+            // The catch below runs the same cleanup as 413/507: pending row
+            // deleted, no metadata — not a user file yet (FR-3b.4/FR-3b.6).
+            if (contentLength != null && actualSize != contentLength) {
+                throw FileRepository.FileSaveException.WriteFailed(
+                    IOException("truncated upload: expected $contentLength bytes, got $actualSize"),
+                )
+            }
             storage.markComplete(stored.uri, actualSize)
             metadata.add(
                 FileMetadata(

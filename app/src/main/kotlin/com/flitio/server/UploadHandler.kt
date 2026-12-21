@@ -42,6 +42,11 @@ import java.io.InputStream
  *    The path is validated by `FileNames.sanitizeDirPath` inside the store
  *    (no `..`, no absolute paths, depth ≤ 8, length ≤ 512) → 400
  *    `invalid_path` / `path_too_long` before any byte of the file is read;
+ *  - optional `size` field **before** `file` (issue #67): the exact file size
+ *    in bytes declared by the client. A stream that ends at a different size
+ *    is a truncated upload (the connection aborted mid-request) → the partial
+ *    pending file is cleaned up like 413/507 and never reaches `GET /files`.
+ *    Missing or unparsable → the size is unknown and no truncation check runs;
  *  - the file is streamed to the injected [FileStore] (never buffered whole in memory);
  *  - limits: file > [FileStore.MAX_FILE_SIZE] → 413 `file_too_large`, no `file` field → 400 `bad_request`,
  *    free space below "declared size + 10%" → 507 `no_space`;
@@ -102,6 +107,8 @@ fun Routing.uploadHandler(
         }
 
         var fileItem: PartData.FileItem? = null
+        // Issue #67: exact file size from the optional `size` field (before `file`)
+        var declaredSize: Long? = null
         val multipart: MultiPartData?
         val savedId: String
         try {
@@ -127,6 +134,11 @@ fun Routing.uploadHandler(
                 if (next is PartData.FormItem && next.name == DIR_FIELD) {
                     dir = next.value
                 }
+                // Issue #67: the exact file size, same rules as `dir`; an
+                // unparsable value leaves the size unknown (no truncation check).
+                if (next is PartData.FormItem && next.name == SIZE_FIELD) {
+                    declaredSize = next.value.toLongOrNull()
+                }
             }
 
             val item =
@@ -140,15 +152,16 @@ fun Routing.uploadHandler(
             // FreeSpaceGuard re-checks the disk while streaming (chunked uploads
             // have no Content-Length to pre-check against).
             //
-            // The declared length includes multipart framing, so it is passed to
-            // the repository only when it cannot exceed the limit (a file sitting
-            // right at the limit pushes Content-Length just over it — there the
-            // size is genuinely unknown and the streaming counter decides).
+            // contentLength is the exact file size from the `size` field — never
+            // Content-Length (issue #67): the header counts multipart framing, so
+            // a short read against it would be indistinguishable from a complete
+            // file. Without the field the size is unknown and the streaming
+            // counter decides the limit.
             savedId =
                 withContext(Dispatchers.IO) {
                     repository.saveFile(
                         fileName = fileName,
-                        contentLength = bodyLength?.takeIf { it <= maxFileSize },
+                        contentLength = declaredSize,
                         inputStream = { FreeSpaceGuard(partBodyStream(item), availableBytes) },
                         maxBytes = maxFileSize,
                         dir = dir,
@@ -229,6 +242,9 @@ private const val FILE_FIELD = "file"
 
 /** Optional multipart field carrying the folder inside `Download/flitio/` (issue #44). */
 private const val DIR_FIELD = "dir"
+
+/** Optional multipart field with the exact file size in bytes (issue #67). */
+private const val SIZE_FIELD = "size"
 
 private const val TAG = "UploadHandler"
 

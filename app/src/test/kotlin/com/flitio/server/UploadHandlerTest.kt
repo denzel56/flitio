@@ -284,6 +284,52 @@ class UploadHandlerTest {
         }
 
     @Test
+    fun `size field matching the file answers 200`() =
+        startServer {
+            // Issue #67: the page always declares the exact file size
+            val content = "hello".toByteArray()
+            val body =
+                concat(
+                    noteSection("size", content.size.toString()).encodeToByteArray(),
+                    fileSection("name=\"file\"; filename=\"ok.txt\"").encodeToByteArray(),
+                    content,
+                    endBoundaryWithCrlf().encodeToByteArray(),
+                )
+
+            val response = client.upload(BOUNDARY, body)
+
+            assertEquals(200, response.status.value)
+            val json = JSONObject(response.bodyAsText())
+            assertEquals(content.size.toLong(), json.getLong("size"))
+            val uri = repository.getFileUri(json.getString("id"))!!
+            assertArrayEquals(content, storage.contentOf(uri))
+        }
+
+    @Test
+    fun `declared size larger than the file answers 500 and cleans up`() =
+        startServer {
+            // What the server sees when the connection aborts mid-upload: the
+            // stream ends short of the declared size. Detected before
+            // markComplete — the same cleanup as 413/507: pending row deleted,
+            // metadata never recorded (issue #67).
+            val body =
+                concat(
+                    noteSection("size", "1000").encodeToByteArray(),
+                    fileSection("name=\"file\"; filename=\"cut.bin\"").encodeToByteArray(),
+                    "abc".toByteArray(),
+                    endBoundaryWithCrlf().encodeToByteArray(),
+                )
+
+            val response = client.upload(BOUNDARY, body)
+
+            assertEquals(500, response.status.value)
+            val json = JSONObject(response.bodyAsText())
+            assertEquals("storage_unavailable", json.getString("error"))
+            assertTrue(storage.allIds().isEmpty())
+            assertTrue(repository.getActiveFilesList().isEmpty())
+        }
+
+    @Test
     fun `unsafe dir answers 400 invalid_path without reading the file`() =
         startServer {
             val body =
