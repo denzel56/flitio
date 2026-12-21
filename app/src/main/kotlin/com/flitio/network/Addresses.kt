@@ -11,13 +11,18 @@ package com.flitio.network
  *   falls back to `IP:port` (FR-2.3).
  * - [ipv4] — a real connectable LAN address, **never the bind address
  *   `0.0.0.0`** (issue #14, PR #20 review). Empty when no interface is up —
- *   the UI disables copy/open for an empty address (#16).
+ *   the UI disables copy/open for an empty address (#16); it is also empty
+ *   while Wi-Fi is off (#79), so a mobile-network address can never leak in.
+ * - [wifiOff] — Wi-Fi is off (issue #79): the UI shows «Включите Wi-Fi»
+ *   instead of any address — the phone is unreachable from the computer
+ *   then, whatever `ipv4` might otherwise say.
  * - [port] — the port the engine actually bound, not the configured one.
  */
 data class Addresses(
     val localName: String?,
     val ipv4: String,
     val port: Int,
+    val wifiOff: Boolean = false,
 ) {
     /** The `.local` name may be shown/opened only when it resolves (FR-1.2). */
     val mdnsRegistered: Boolean

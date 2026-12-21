@@ -14,9 +14,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -73,6 +75,13 @@ import com.flitio.server.ServerStatus
  *
  * Long-press on the address still opens «Сбросить ID» — kept as a second path
  * next to the now-visible button (#47).
+ *
+ * Issue #79: while Wi-Fi is off the address slot is **not** an address — a
+ * mobile-network IP would be one the computer cannot open. `Addresses.wifiOff`
+ * (fed by `NetworkMonitor.wifiState`) swaps the whole block for
+ * [WifiOffLine]: «Включите Wi-Fi» plus the reason. The flag rides the same
+ * StateFlow as the address, so toggling Wi-Fi re-renders the card without a
+ * server or app restart.
  */
 @Composable
 internal fun StatusCard(
@@ -92,6 +101,11 @@ internal fun StatusCard(
     val primary = primaryAddress(addresses)
     val ipPort = addresses?.ipPort.orEmpty()
     val showIpPort = primary != null && addresses?.localName != null && ipPort.isNotEmpty()
+    // Issue #79: Wi-Fi off while the server runs — no address is shown at
+    // all (any IP would be unreachable from the computer), the card asks
+    // for Wi-Fi instead. Derived from the live Addresses model, so the
+    // NetworkMonitor → advertiser → watchAddresses flow flips it live.
+    val wifiOff = running && addresses?.wifiOff == true
     val fallbackHint =
         if (primary != null && addresses?.localName == null) {
             stringResource(R.string.address_fallback_hint)
@@ -141,7 +155,9 @@ internal fun StatusCard(
         ) {
             StatusLine(status = status, running = running)
 
-            if (primary != null) {
+            if (wifiOff) {
+                WifiOffLine()
+            } else if (primary != null) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     // Long-press on the address is still a second way to the
                     // «Сбросить ID» dialog (issue #16, kept by #47).
@@ -212,6 +228,40 @@ private fun primaryAddress(addresses: Addresses?): String? {
     if (localTarget != null) return localTarget
     val ipPort = addresses?.ipPort.orEmpty()
     return ipPort.ifEmpty { null }
+}
+
+/**
+ * Issue #79: the connection card's address slot while Wi-Fi is off — the
+ * phone has no address a computer could reach then, so the slot says
+ * «Включите Wi-Fi» with the reason underneath (icon + two lines), never an
+ * IP. `wifi_off_title` / `wifi_off_hint`, RU + EN in `strings.xml`; no
+ * copy/open actions exist for a line that carries no address.
+ */
+@Composable
+private fun WifiOffLine() {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.WifiOff,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(24.dp),
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = stringResource(R.string.wifi_off_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = stringResource(R.string.wifi_off_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
 }
 
 /**

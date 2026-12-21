@@ -51,6 +51,11 @@
     <!-- issue #16: AddressCard actions + reset-id dialog. -->
     <string name="retry">Retry</string>
     <string name="address_fallback_hint">mDNS is unavailable on this network — use the IP address</string>
+    <!-- Issue #79: Wi-Fi is off — the connection card must not show an address
+         from another network (a mobile IP is unreachable from the computer),
+         it asks for Wi-Fi instead. -->
+    <string name="wifi_off_title">Turn on Wi-Fi</string>
+    <string name="wifi_off_hint">Without Wi-Fi the computer cannot connect to the phone</string>
     <string name="name_conflict_warning">The address name was already taken — a new ID was generated, use the new address</string>
     <!-- issue #32: ACCESS_LOCAL_NETWORK refused on Android 17+ (API 37) —
          incoming connections from the computer are blocked by the system. -->
