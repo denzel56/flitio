@@ -55,6 +55,66 @@ issue #28 §6.
 | desugar | 2.0.4 | нужен при `minSdk < 35` |
 | junit / robolectric / androidx.test | 4.13.2 / 4.18.1 / 1.5.0 | тестовый стек |
 
+
+## Сборка для релиза (issue #80)
+
+Релизная сборка подписывается собственным ключом. Файлы ключа в git не
+попадают (`.gitignore`: `*.jks`, `*.keystore`, `keystore.properties`).
+
+### Один раз — сгенерировать keystore
+
+```bash
+keytool -genkeypair -v \
+  -keystore flitio-release.jks \
+  -alias flitio \
+  -keyalg RSA -keysize 4096 -validity 10000 \
+  -storetype JKS
+```
+
+Пароли — длинные и рандомные, хранить в менеджере паролей (без пароля и
+keystore обновить приложение больше не получится). Distinguished Name — что
+угодно (на валидацию подписи не влияет).
+
+> JKS устарел — `keytool` предупредит. Переход на PKCS12 (опционально):
+> `keytool -importkeystore -srckeystore flitio-release.jks -destkeystore flitio-release.jks -deststoretype pkcs12`.
+
+### `keystore.properties` в корне проекта
+
+```properties
+storeFile=flitio-release.jks
+storePassword=<пароль keystore>
+keyAlias=flitio
+keyPassword=<пароль ключа>
+```
+
+### Сборка и проверка
+
+```bash
+./gradlew :app:assembleRelease
+apksigner verify --print-certs app/build/outputs/apk/release/app-release.apk
+```
+
+`apksigner` лежит в Android SDK: `$ANDROID_HOME/build-tools/<версия>/apksigner.bat`
+(в Git Bash — `apksigner.bat`, не `apksigner`). Отпечаток — строка
+`Signer #1 certificate SHA-256 digest` — сохранить ниже.
+
+Без `keystore.properties` release-сборка **падает** с понятным сообщением
+(«Release signing not configured: create keystore.properties in the repo root…»);
+`assembleDebug` собирается как обычно.
+
+Установка подписанной сборки (debug-версия «поверх» не обновляется):
+
+```bash
+adb uninstall com.flitio
+adb install app/build/outputs/apk/release/app-release.apk
+```
+
+Отпечаток сертификата подписи (SHA-256):
+
+```
+SHA256: <вставить сюда вывод apksigner / keytool -list -v -keystore flitio-release.jks -alias flitio>
+```
+
 ## Смена бренда (issue #46)
 
 Приложение переименовано: **dconnect → flitio** (имя, иконка, `app_name`,
