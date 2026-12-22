@@ -1,7 +1,27 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
 }
+
+// Без keystore.properties release падает, debug собирается.
+val keystorePropsFile = rootProject.file("keystore.properties")
+val releaseSigning: Properties? =
+    if (keystorePropsFile.exists()) {
+        Properties().apply { keystorePropsFile.inputStream().use { load(it) } }.also { props ->
+            val missing = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+                .filter { props.getProperty(it).isNullOrBlank() }
+            if (missing.isNotEmpty()) {
+                error(
+                    "Release signing: keystore.properties is missing $missing. " +
+                        "See README → «Сборка для релиза».",
+                )
+            }
+        }
+    } else {
+        null
+    }
 
 android {
     namespace = "com.flitio"
@@ -17,6 +37,17 @@ android {
     }
 
     sourceSets["main"].kotlin.srcDir("src/main/kotlin")
+
+    signingConfigs {
+        if (releaseSigning != null) {
+            create("release") {
+                storeFile = rootProject.file(releaseSigning.getProperty("storeFile"))
+                storePassword = releaseSigning.getProperty("storePassword")
+                keyAlias = releaseSigning.getProperty("keyAlias")
+                keyPassword = releaseSigning.getProperty("keyPassword")
+            }
+        }
+    }
 
     defaultConfig {
         applicationId = "com.flitio"
@@ -50,6 +81,19 @@ android {
 
     buildTypes {
         release {
+            if (releaseSigning != null) {
+                signingConfig = signingConfigs.getByName("release")
+            } else {
+                tasks.matching { it.name.contains("Release") }.configureEach {
+                    doFirst {
+                        error(
+                            "Release signing not configured: create keystore.properties in the repo root " +
+                                "(see README → «Сборка для релиза»): " +
+                                "storeFile, storePassword, keyAlias, keyPassword.",
+                        )
+                    }
+                }
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
