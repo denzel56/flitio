@@ -3,7 +3,7 @@
 - **Дата:** 2026-12-12
 - **Ветка / коммит:** `feature/17-mvp-e2e-report` (на основе `origin/main`, `2412d29`)
 - **Исполнитель:** автоматическая часть — агент (adb/curl/gradle на машине владельца); ручные пункты матрицы — владелец (см. «Не выполнено»)
-- **Спека:** [#1](https://github.com/denzel56/dconnect/issues/1) · **Задача:** [#17](https://github.com/denzel56/dconnect/issues/17)
+- **Спека:** [#1](https://github.com/denzel56/flitio/issues/1) · **Задача:** [#17](https://github.com/denzel56/flitio/issues/17)
 
 > **Примечание (issue #46):** на момент прогона (2026-12-12) папка на диске
 > была `Download/dconnect/`; с переименованием бренда она стала
