@@ -84,7 +84,13 @@ android {
             if (releaseSigning != null) {
                 signingConfig = signingConfigs.getByName("release")
             } else {
-                tasks.matching { it.name.contains("Release") }.configureEach {
+                // Only the tasks that actually produce a signed artifact need the
+                // keystore. Everything else on the release variant (lintVitalRelease,
+                // preReleaseBuild, compileRelease…) must run without it: CI has no
+                // keystore.properties (gitignored), so a broader filter made every
+                // CI run red and the DoD gate unrunnable (issue #89).
+                val signingTasks = setOf("assembleRelease", "packageRelease", "bundleRelease")
+                tasks.matching { it.name in signingTasks }.configureEach {
                     doFirst {
                         error(
                             "Release signing not configured: create keystore.properties in the repo root " +
