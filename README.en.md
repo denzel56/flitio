@@ -1,7 +1,6 @@
 # flitio
 [![Русский](https://img.shields.io/badge/%F0%9F%8C%90-%D0%A0%D1%83%D1%81%D1%81%D0%BA%D0%B8%D0%B9-6C8EF5)](README.md)
 
-**English**  
 **flitio** is an Android app for sending files between your phone and any
 computer on the same local network. The phone runs a local **HTTPS** server
 (self-signed certificate); the computer just opens a **regular browser** —
