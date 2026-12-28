@@ -1,6 +1,5 @@
 # flitio
-
-**Русский** · [![English](https://img.shields.io/badge/%F0%9F%8C%90-English-6C8EF5)](README.en.md)
+[![English](https://img.shields.io/badge/%F0%9F%8C%90-English-6C8EF5)](README.en.md)
 
 **flitio** — Android-приложение для передачи файлов между телефоном и любым
 компьютером в одной локальной сети. Телефон поднимает локальный **HTTPS**-сервер
