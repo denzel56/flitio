@@ -21,14 +21,8 @@ import java.io.InputStream
 import java.net.Socket
 
 /**
- * `Expect: 100-continue` against a **real** CIO socket (issue #34, second symptom):
- * `testApplication` never exercises the engine's 100-continue handler or the
- * connection pipeline, so this test speaks raw HTTP over a `java.net.Socket`.
- *
- * Scenario from the issue: the store refuses the row insert (500
- * `storage_unavailable`) *before* a single body byte is read, while the client
- * (curl with `Expect: 100-continue`, the default for larger bodies) is still
- * sending the file. The final response must arrive without a timeout.
+ * `Expect: 100-continue` against a **real** CIO socket (issue #34, second symptom): `testApplication` never exercises the engine's 100-continue handler, so this test speaks raw HTTP over a `java.net.Socket`. The store
+ * refuses the insert (500) *before* a body byte is read while the client is still sending — the final response must arrive without a timeout.
  */
 @RunWith(RobolectricTestRunner::class)
 class UploadExpectContinueTest {
@@ -90,9 +84,8 @@ class UploadExpectContinueTest {
     }
 
     /**
-     * The issue's device hung with a *large* body: the client sends the file in
-     * chunks (as over Wi-Fi) and must still get the 500 right after the upload
-     * finishes — not after a curl `--max-time` timeout.
+     * The issue's device hung with a *large* body: the client sends in chunks (as over Wi-Fi) and must still get the 500 right
+     * after the upload finishes — not after a curl `--max-time` timeout.
      */
     @Test(timeout = TEST_TIMEOUT_MILLIS)
     fun `insert failure answers 500 for a chunked slow body with Expect-continue`() {
@@ -107,11 +100,8 @@ class UploadExpectContinueTest {
     }
 
     /**
-     * The sharpest form of the issue's symptom: the client sends only the
-     * multipart part headers (enough for `readPart()` to yield the file item and
-     * the insert to fail) and then **never sends the file payload**. The final
-     * 500 must still arrive — before, not after, the body is drained. With the
-     * old drain-before-respond order this test times out in `readLine`.
+     * The sharpest symptom: the client sends only the multipart part headers (enough for `readPart()` to yield the item and the
+     * insert to fail) and then **never sends the payload** — the 500 must still arrive before draining (the old order times out in `readLine`).
      */
     @Test(timeout = TEST_TIMEOUT_MILLIS)
     fun `insert failure answers 500 before the file payload is sent`() {

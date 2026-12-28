@@ -31,11 +31,7 @@ import java.time.Duration
 private val TEST_ADDRESSES = Addresses(localName = "flitio-test.local", ipv4 = "192.168.1.10", port = 17321)
 
 /**
- * Issue #16: the screen's state — the file list, `ACTION_VIEW` intents, the
- * «last activity» line and the id reset. The real [FileRepository] runs on a
- * [FakeFileStorage] (no MediaStore), [ServerLifecycle] on a fake [ServerControl]
- * (no port bind), and the main looper is drained by hand because every
- * StateFlow in [MainViewModel] is published from `viewModelScope`.
+ * Issue #16: the screen's state — the file list, `ACTION_VIEW` intents, the «last activity» line and the id reset. The real * [FileRepository] runs on a [FakeFileStorage], [ServerLifecycle] on a fake [ServerControl]; the main looper is drained by hand.
  */
 @RunWith(RobolectricTestRunner::class)
 class MainViewModelTest {
@@ -105,11 +101,7 @@ class MainViewModelTest {
     }
 
     /**
-     * Drain the main looper (where `viewModelScope` runs) until [condition]
-     * holds; the IO hops of the ViewModel finish on real threads in between,
-     * so the loop re-idles after every short wait. Time is *advanced* by 100 ms
-     * per pass — the file list refreshes on a `delay(2000)` ticker, which only
-     * fires when the paused Robolectric scheduler moves forward.
+     * Drain the main looper (where `viewModelScope` runs) until [condition] holds; IO hops finish on real threads, so the loop re-idles after each wait. Time is *advanced* 100 ms per pass — the `delay(2000)` ticker only fires on the paused Robolectric scheduler.
      */
     private fun awaitUntil(
         timeoutMillis: Long = 5_000,
@@ -211,10 +203,8 @@ class MainViewModelTest {
         val intent =
             runCatching { chooserTarget(viewModel.openFileIntent(outgoing)) }
                 .getOrElse { error ->
-                    // androidx.core FileProvider.belongsToRoot() compares the
-                    // canonical path against `root + '/'` — POSIX separators
-                    // only. On Android it always matches; on a Windows host
-                    // running Robolectric it never does, which skips this case
+                    // androidx.core FileProvider.belongsToRoot() compares canonical paths against `root + '/'` — POSIX only. On
+                    // Android it always matches; on a Windows host running Robolectric it never does, so the case is skipped
                     // (Assume) instead of failing a green-on-Android build.
                     org.junit.Assume.assumeNoException(
                         "FileProvider path matching is POSIX-only; verified on Android/CI",

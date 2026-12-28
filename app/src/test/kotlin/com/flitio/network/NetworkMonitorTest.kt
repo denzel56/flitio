@@ -23,16 +23,8 @@ import java.net.Inet4Address
 import java.net.InetAddress
 
 /**
- * Issue #14 DoD: «Юнит-тест `NetworkMonitor` на подменённом `ConnectivityManager`».
- *
- * The substitute is Robolectric's [ShadowConnectivityManager]: it serves every
- * `ConnectivityManager` answer the monitor reads (the initial scan,
- * `getLinkProperties`, `getNetworkCapabilities`) and records the
- * register/unregister calls. The system *events* are driven on the registered
- * [NetworkMonitor.networkCallback] directly — deliberately: the shadow's
- * `setNetworkCapabilities` matching rejects a request carrying the app's
- * requestor uid, and it cannot emit `onLinkPropertiesChanged` at all, which is
- * the only callback that carries addresses (see [NetworkMonitor]).
+ * Issue #14 DoD: «Юнит-тест `NetworkMonitor` на подменённом `ConnectivityManager`». The substitute is Robolectric's [ShadowConnectivityManager] (serves every answer, records register/unregister); events are driven on the registered
+ * [NetworkMonitor.networkCallback] directly — the shadow can't emit `onLinkPropertiesChanged`, the only address-carrying callback.
  */
 @RunWith(RobolectricTestRunner::class)
 class NetworkMonitorTest {

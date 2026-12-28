@@ -37,51 +37,8 @@ import com.flitio.server.ServerErrorCode
 import com.flitio.server.ServerStatus
 
 /**
- * Block 1 of the screen redesign (issue #58): one **connection card** that
- * merges the old `StatusCard` and `AddressCard` — status indicator, the
- * `.local` address large, `IP:port` under it and the action row in
- * one card. `AddressCard.kt` is gone; its dialog moved here.
- *
- * The action row (issue #63, variant A) carries the **server control** and
- * «Сбросить ID». The old full-width pill of #58 block 2 moved here, and the
- * «Копировать» button is gone (owner's call in #63) — the row is visible in
- * *every* state, because `Idle`/`Error` have no address to show but still
- * need «Запустить»/«Повторить» (spec FR-1.4). «Сбросить ID» itself shows
- * only while `Running` (issue #77): there is nothing to reset without an
- * address, and the owner asked for it gone when the server is stopped.
- *
- * Colour follows the state (owner's decisions — #58 and the PR #59 review):
- * `Running` paints the card **`secondaryContainer` — `--card-active`
- * `#E9F5E8`, a pale green — with a `secondary` (#8FBF8F) border**. The mock's
- * #A8D5A2 read as a solid salad block on the device, so the owner asked for
- * «значительно бледнее» / «салатовый»; the palette had no paler green, which
- * makes this **one new hex** (`--card-active` in `styles.css`, `CardActive` in
- * `FlitioColors`, both enforced by `PaletteTest`) — surfaced for spec #1
- * rather than slipped in. Every other state is neutral grey
- * (`surfaceContainerHigh` + `outline`) — never red.
- *
- * The `Running` label is the new `status_active` («Активен») in **dark** text
- * (#58 question 2, answer «А»): `--progress` #8FBF8F is 1.9:1 on the pale
- * green and was 1.27:1 on #A8D5A2 — unreadable either way. The green of the
- * state is carried by the indicator disc instead.
- *
- * The large line carries **the port** — `flitio-<id>.local:<port>` (#54: an
- * address without a port does not open). It is `headlineSmall` (24 sp)
- * with `maxLines = 1` — one line, as the owner asked: the id is a fixed 4
- * chars, so the string is always 23 characters; measured on the device it is
- * 210 dp at 20 sp and 294 dp at 28 sp against the 289 dp the card gives, so
- * 24 sp (252 dp) is the largest step of the scale that fits. Without mDNS the
- * line falls back to `IP:port` with the hint of FR-1.2.
- *
- * Long-press on the address still opens «Сбросить ID» — kept as a second path
- * next to the now-visible button (#47).
- *
- * Issue #79: while Wi-Fi is off the address slot is **not** an address — a
- * mobile-network IP would be one the computer cannot open. `Addresses.wifiOff`
- * (fed by `NetworkMonitor.wifiState`) swaps the whole block for
- * [WifiOffLine]: «Включите Wi-Fi» plus the reason. The flag rides the same
- * StateFlow as the address, so toggling Wi-Fi re-renders the card without a
- * server or app restart.
+ * Block 1 of the redesign (#58): one **connection card** merging StatusCard + AddressCard — status, `.local:port` large, `IP:port` under it, action row (#63: control + «Сбросить ID», only while `Running`, #77).
+ * State colours (#58/#59): `Running` = pale green `--card-active #E9F5E8` (the one new hex) + dark `status_active` (#58 answer 2); address 24 sp one line (#54); long-press → «Сбросить ID» (#47); Wi-Fi off → [WifiOffLine] (#79).
  */
 @Composable
 internal fun StatusCard(
@@ -190,13 +147,10 @@ internal fun StatusCard(
                     }
                 }
             }
-            // The action row — visible in *every* state (issue #63, variant
-            // A): the server control of the old block 2 moved here, and an
-            // address-less `Idle`/`Error` card must still offer «Запустить»/
-            // «Повторить» (spec FR-1.4). «Копировать» is gone — the owner
-            // removed the button in #63. «Сбросить ID» shows **only while
-            // `Running`** (issue #77): outside it there is no address to
-            // reset, and alone in the row the control takes the full width.
+            // The action row — visible in *every* state (#63, variant A): the
+            // control of the old block 2 moved here, `Idle`/`Error` still offer
+            // «Запустить»/«Повторить» (FR-1.4); «Копировать» is gone (#63) and
+            // «Сбросить ID» shows only while `Running` (#77 — no address to reset).
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -231,11 +185,8 @@ private fun primaryAddress(addresses: Addresses?): String? {
 }
 
 /**
- * Issue #79: the connection card's address slot while Wi-Fi is off — the
- * phone has no address a computer could reach then, so the slot says
- * «Включите Wi-Fi» with the reason underneath (icon + two lines), never an
- * IP. `wifi_off_title` / `wifi_off_hint`, RU + EN in `strings.xml`; no
- * copy/open actions exist for a line that carries no address.
+ * Issue #79: the address slot while Wi-Fi is off — no reachable address exists, so the slot says «Включите Wi-Fi» with the reason
+ * (icon + two lines), never an IP; no copy/open actions for a line without an address.
  */
 @Composable
 private fun WifiOffLine() {
@@ -265,15 +216,8 @@ private fun WifiOffLine() {
 }
 
 /**
- * Block 1's status row: a plain round indicator plus the state text —
- * **a bare disc with no glyph in every state** (owner's decision on PR #59
- * review, remark 1: «вообще убрать галочку, оставить только кружок»).
- *
- * The colour alone carries the state: green (`secondary`) while `Running`,
- * grey (`onSurfaceVariant`) otherwise — the mock's «зелёная круглая иконка /
- * когда не активен — индикатор серый». The tick was dropped because it reads
- * as «active/healthy», which is wrong for «Ошибка» and «Остановлен», and is
- * redundant next to the label while `Running`.
+ * Block 1's status row: a bare round indicator + state text, **no glyph in any state** (PR #59 review remark 1: «оставить только
+ * кружок»). Colour carries the state — green while `Running`, grey otherwise; the tick was dropped as misleading for Error/Stopping.
  */
 @Composable
 private fun StatusLine(
@@ -316,25 +260,8 @@ private fun StatusLine(
 }
 
 /**
- * The server-control pill, now **inside the connection card** (issue #63,
- * variant A — the owner's pick over the #58 block-2 layout): «Остановить»
- * while `Running`, «Запустить» while `Idle`, «Повторить» after a failed
- * start. The two transition states show their pending label disabled, so a
- * tap can never race the state machine.
- *
- * `Running` wears [FlitioButtonStyle.DangerSoft] — the pale red of #61 — so
- * the destructive stop reads apart from «Сбросить ID»'s neutral neighbour;
- * every other state wears [FlitioButtonStyle.ProgressSoft] — the pale green
- * with the green label of #77 («Запустить»/«Повторить», the app's start
- * action). The transition labels are disabled, so Material's grey disabled
- * colors show there.
- *
- * «Запустить»/«Повторить» pair two calls (issue #60): the screen first
- * re-requests the FGS session (`ContextCompat.startForegroundService` — after
- * an explicit Stop or an idle-timeout the service is gone), then
- * [com.flitio.ui.MainViewModel.startServer]/[com.flitio.ui.MainViewModel.retryStart]
- * → `ServerLifecycle.start()`, which clears `explicitlyStopped` (manual start
- * of #43). Both calls are idempotent with a live service.
+ * The server-control pill inside the card (#63 variant A): «Остановить» while `Running` (DangerSoft #61), «Запустить»/«Повторить»
+ * otherwise (ProgressSoft #77), transitions disabled; start/retry re-request the FGS session first, then `lifecycle.start()` (#60/#43).
  */
 @Composable
 private fun ServerControlButton(
@@ -363,13 +290,8 @@ private fun ServerControlButton(
 }
 
 /**
- * Status → `strings.xml` key (issue #16 review: errors are mapped **by the
- * typed [ServerErrorCode], never by parsing an exception message** — the
- * string matching that had to be removed from #3 must not come back).
- * `Running` maps to `status_active` («Активен») since the #58 redesign; the
- * FGS notification keeps `server_started` («Flitio работает») as its title —
- * an asymmetry decided in #58 on purpose.
- * Top-level and non-composable so the mapping is unit-testable.
+ * Status → `strings.xml` key (#16 review: errors map **by typed [ServerErrorCode], never by parsing a message**); `Running` →
+ * `status_active` since #58 (the FGS notification keeps `server_started` — asymmetry decided in #58). Non-composable, unit-testable.
  */
 internal fun statusLabelRes(status: ServerStatus): Int =
     when (status) {
@@ -389,10 +311,8 @@ internal fun errorCodeLabelRes(code: ServerErrorCode): Int =
     }
 
 /**
- * «Сбросить ID» confirmation (issue #16). The confirm wears [FlitioButtonStyle.DangerSoft]
- * (issue #61) — pale red, so the destructive action reads apart from the
- * cancel; «Отмена» wears [FlitioButtonStyle.NeutralSoft] (issue #77), the
- * same grey pill as the «Сбросить ID» button that opened this dialog.
+ * «Сбросить ID» confirmation (#16): confirm wears [FlitioButtonStyle.DangerSoft] (#61) so the destructive action reads apart from
+ * «Отмена» in [FlitioButtonStyle.NeutralSoft] (#77) — the same grey pill that opened the dialog.
  */
 @Composable
 private fun ResetIdDialog(

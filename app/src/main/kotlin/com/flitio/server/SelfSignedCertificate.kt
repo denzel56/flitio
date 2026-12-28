@@ -9,33 +9,13 @@ import java.util.Locale
 import java.util.TimeZone
 
 /**
- * Builds a self-signed X.509 v3 certificate in DER (issue #45) with a
- * hand-rolled encoder: the platform has no JCA API for *creating*
- * certificates (only parsing), and BouncyCastle would cost megabytes against
- * the APK ≤ 10 MB budget — the encoding here is the ~150 lines it replaces.
- *
- * Everything except the signature is plain structure, so the whole builder is
- * unit-tested on a JVM with a software key: [sign] is injected and receives
- * the TBS bytes. On a device the caller signs with the AndroidKeyStore
- * private key (see [TlsIdentity]) — the key never leaves the keystore.
- *
- * Scope (issue #45, owner decision 2026-12-12): ECDSA P-256 / SHA-256,
- * CN = SAN = `flitio-<id>.local` (DNS name only, no IP SAN), leaf certificate
- * (`CA:FALSE`, `digitalSignature` + `serverAuth`).
+ * Builds a self-signed X.509 v3 certificate in DER (issue #45), hand-rolled: platform can't create certs, BouncyCastle busts
+ * APK ≤ 10 MB, JVM-tested via injected [sign]; scope ECDSA P-256, CN = SAN = `flitio-<id>.local`.
  */
 internal object SelfSignedCertificate {
     /**
-     * The DER certificate: `Certificate ::= SEQUENCE { tbsCertificate,
-     * signatureAlgorithm, signatureValue }`, signed over [sign] of the exact
-     * TBS bytes.
-     *
-     * @param publicKey encoded `SubjectPublicKeyInfo` — used verbatim.
-     * @param commonName subject/issuer CN (self-signed ⇒ the same name).
-     * @param dnsSan the `dNSName` SAN entry; browsers ignore CN entirely, so
-     *   this is what makes `https://flitio-<id>.local` match.
-     * @param serial must be positive and unique per certificate.
-     * @param sign produces the signature bytes over the TBS DER (for ECDSA:
-     *   the DER `SEQUENCE { r, s }` that `Signature.sign()` returns).
+     * The DER certificate `SEQUENCE { tbs, sigAlg, sig }`, signed over [sign] of the exact TBS bytes. [dnsSan] is what browsers
+     * match (they ignore CN); [serial] must be positive and unique.
      */
     fun build(
         publicKey: PublicKey,
@@ -182,19 +162,16 @@ internal object SelfSignedCertificate {
             chunks.add(((rest and 0x7FL) or 0x80L).toByte())
             rest = rest ushr 7
         } while (rest > 0)
-        // Chunks are collected least-significant first and written in reverse;
-        // the continuation bit stays set on all of them except the
-        // least-significant one (chunks[0]), which is written last — clearing
-        // chunks.last() here would corrupt the most-significant byte (that
-        // bug turned `sha256WithECDSA` into a garbage OID, issue #45).
+        // Chunks are least-significant first, written in reverse; the
+        // continuation bit stays set on all but chunks[0] (written last) —
+        // clearing chunks.last() corrupted the OID (issue #45).
         chunks[0] = (chunks[0].toInt() and 0x7F).toByte()
         for (i in chunks.indices.reversed()) out.write(chunks[i].toInt())
     }
 
     /**
-     * `UTCTime` (`YYMMDDHHMMSSZ`) — RFC 5280 mandates it for dates before
-     * 2050; [notAfter] is capped at 2049 by [TlsIdentity], so no
-     * `GeneralizedTime` branch is needed.
+     * `UTCTime` (`YYMMDDHHMMSSZ`) — RFC 5280 mandates it before 2050;
+     * [notAfter] is capped at 2049 by [TlsIdentity], no GeneralizedTime needed.
      */
     private fun utcTime(date: Date): ByteArray {
         val calendar =

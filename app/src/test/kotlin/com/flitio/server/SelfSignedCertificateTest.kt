@@ -16,13 +16,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Issue #45: the DER builder must produce a certificate the platform
- * `CertificateFactory` parses, whose signature verifies against the public
- * key, and whose SAN/CN/constraints are what browsers actually check
- * (`dNSName`, `CA:FALSE`, `digitalSignature`, `serverAuth`).
- *
- * The signing lambda stands in for the AndroidKeyStore key of [TlsIdentity] —
- * a plain JVM key signs here, so the structure is tested without a device.
+ * Issue #45: the DER builder must produce a certificate the platform `CertificateFactory` parses, whose signature verifies and
+ * whose SAN/CN/constraints are what browsers check (`dNSName`, `CA:FALSE`, `serverAuth`); a plain JVM key signs here, no device.
  */
 class SelfSignedCertificateTest {
     private val now = System.currentTimeMillis()

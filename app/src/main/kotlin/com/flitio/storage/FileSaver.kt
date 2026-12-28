@@ -8,14 +8,8 @@ import java.io.InputStream
 import java.util.UUID
 
 /**
- * Save flows of [FileRepository] (issue #28 §4): an incoming upload into
- * `MediaStore.Downloads` at `RELATIVE_PATH=Download/flitio/` (with an optional
- * subfolder, issue #44) and an outgoing copy into `cacheDir/outgoing/`.
- *
- * Both allocate the id, allocate the display name (collision-free), stream the
- * bytes with the [FileStore.MAX_FILE_SIZE] limit and record metadata — logic that does not belong
- * to the repository facade itself. Behavior is unchanged from the pre-split
- * `FileRepository.saveFile` / `stageOutgoing`.
+ * Save flows of [FileRepository] (#28 §4): incoming upload into `MediaStore.Downloads` (`RELATIVE_PATH=Download/flitio/`, subfolder #44)
+ * and an outgoing copy into `cacheDir/outgoing/` — id/name allocation, streamed copy with limits, metadata; not facade logic.
  */
 internal class FileSaver(
     private val context: Context,
@@ -23,19 +17,8 @@ internal class FileSaver(
     private val metadata: MetadataStore,
 ) {
     /**
-     * Save a file to the device's `Download/flitio` directory (optionally into
-     * a subfolder, issue #44); returns the unique file id.
-     *
-     * @param contentLength exact file size declared by the client (the `size`
-     *   field of `POST /upload`, issue #67), or null when unknown; a stream
-     *   that ends at a different size is a truncated upload (the connection
-     *   aborted mid-request) → [FileRepository.FileSaveException.WriteFailed]
-     *   and the pending file is cleaned up. Above [maxBytes] it is rejected
-     *   before any store access, unknown size is enforced while streaming.
-     * @param maxBytes per-file limit; the streaming copy enforces it on actual bytes.
-     * @param dir folder inside `Download/flitio/` ('' = root); validated by
-     *   [FileNames.sanitizeDirPath] before any store access, so an unsafe path
-     *   never reaches MediaStore and never costs an upload body.
+     * Save a file to `Download/flitio/` (optional subfolder, #44); returns the unique id. [contentLength] is the client's `size` (#67):
+     * a short stream = truncated upload → WriteFailed + cleanup; over [maxBytes] rejected before store access; [dir] validated first.
      */
     fun saveFile(
         fileName: String,
@@ -64,10 +47,9 @@ internal class FileSaver(
         val sanitizedName = FileNames.sanitize(fileName, nameLimit)
 
         // On collision add (1), (2)… instead of silently overwriting (spec #4).
-        // liveIds: one existence query per saveFile — only rows that still exist
-        // reserve their names, so a file deleted by the user in a file manager
-        // frees its name again (PR #21 review). Uniqueness is per folder (issue
-        // #44): the same name in another folder never earns a suffix.
+        // liveIds: only rows that still exist reserve names — a file deleted in
+        // a file manager frees its name again (PR #21 review). Uniqueness is
+        // per folder (#44): the same name elsewhere never earns a suffix.
         val liveIds = storage.existingIdsInDirectory(DIRECTORY_LIKE_PATTERN)
         val displayName = uniqueDisplayName(sanitizedName, relativeDir, liveIds)
         val diskName = "$id${FileNames.DISK_NAME_PREFIX}$displayName"
@@ -85,11 +67,10 @@ internal class FileSaver(
 
         try {
             val actualSize = writeFileContent(stored.uri, inputStream, maxBytes)
-            // Issue #67: an aborted connection ends the stream early and looks
-            // like a normal EOF to the copy — but the client declared the exact
-            // file size, so a short read is a truncated upload, never a file.
-            // The catch below runs the same cleanup as 413/507: pending row
-            // deleted, no metadata — not a user file yet (FR-3b.4/FR-3b.6).
+            // Issue #67: an aborted connection ends the stream early, but the
+            // client declared the exact size — a short read is a truncated upload,
+            // never a file; the catch below runs the same cleanup as 413/507
+            // (pending row deleted, no metadata — not a user file yet, FR-3b.4/6).
             if (contentLength != null && actualSize != contentLength) {
                 throw FileRepository.FileSaveException.WriteFailed(
                     IOException("truncated upload: expected $contentLength bytes, got $actualSize"),
@@ -126,10 +107,8 @@ internal class FileSaver(
     }
 
     /**
-     * Stage a file for sending to the browser (spec #4: outgoing = a copy from an
-     * OpenDocument URI into cacheDir/outgoing/). Streaming copy with the same [FileStore.MAX_FILE_SIZE] limit.
-     * The staged copy lives in the app cache only and is never added to the
-     * visible list by anything but its metadata record.
+     * Stage a file for the browser (spec #4): copy from an OpenDocument URI into cacheDir/outgoing/ with the same size limit; the
+     * cache copy is visible only through its metadata record.
      */
     fun stageOutgoing(
         source: Uri,
@@ -181,15 +160,8 @@ internal class FileSaver(
     }
 
     /**
-     * Whether a display name is already taken **in the same folder** (issue
-     * #44: `Книга 1/01.mp3` and `Книга 2/01.mp3` do not collide) by a file
-     * whose MediaStore row still exists (hidden files count: their file is
-     * still on disk; manually deleted ones free their name). [liveIds] == null
-     * (existence query failed) conservatively treats every known name as taken.
-     *
-     * MediaStore cannot be queried by the user-visible name here: on disk every file is
-     * stored as "<id>__<name>", so DISPLAY_NAME never equals the display name. The
-     * repository's own metadata is the authoritative list of names in use.
+     * Whether a display name is taken **in the same folder** (#44: `Книга 1/01.mp3` vs `Книга 2/01.mp3` don't collide) by a file whose MediaStore row still exists (hidden count, deleted free their name); [liveIds] == null = every name taken.
+     * Metadata is the authoritative list — MediaStore can't query display names (on disk it's `<id>__<name>`).
      */
     private fun isDisplayNameTaken(
         displayName: String,
@@ -217,9 +189,8 @@ internal class FileSaver(
         }
 
     /**
-     * Write file content to the store. Streams in 8 KB chunks and enforces [maxBytes]
-     * before the bytes reach the disk. Returns the bytes actually written — the
-     * authoritative size for metadata and MediaStore.
+     * Write file content to the store, 8 KB chunks, enforcing [maxBytes] before
+     * bytes reach the disk; returns the bytes actually written.
      */
     private fun writeFileContent(
         uri: Uri,
@@ -233,9 +204,8 @@ internal class FileSaver(
         } ?: throw FileRepository.FileSaveException.WriteFailed()
 
     /**
-     * A unique file id: UUID without dashes — 32 lowercase hex chars, matching the
-     * spec #1 validation regex [FileStore.FILE_ID_PATTERN], so every `url`
-     * handed out by `POST /upload` stays fetchable.
+     * A unique file id: UUID without dashes — 32 lowercase hex chars matching
+     * [FileStore.FILE_ID_PATTERN], so every `url` from `POST /upload` stays fetchable.
      */
     private fun newId(): String = UUID.randomUUID().toString().replace("-", "")
 }

@@ -20,14 +20,8 @@ import io.ktor.server.routing.head
 import java.io.IOException
 
 /**
- * Serves the frontend from APK `assets/` (spec #1: `GET /` serves `index.html`;
- * the assets subtree serves static files; issue #11 step is a bilingual
- * placeholder — the real client arrives with #6).
- *
- * Android assets are NOT classpath resources, so Ktor's `staticResources()`
- * cannot see them — reads go through [android.content.res.AssetManager].
- * Asset paths are constrained to relative segments (`..` rejected) so a
- * crafted URL can never walk out of `assets/`.
+ * Serves the frontend from APK `assets/` (spec #1: `GET /` → `index.html`, the `/assets/` subtree). Android assets are NOT
+ * classpath resources, so reads go through [android.content.res.AssetManager]; `..` segments rejected.
  */
 class StaticHandler(
     private val context: Context,
@@ -59,21 +53,8 @@ class StaticHandler(
 }
 
 /**
- * Route registration (spec #1 + issue #6):
- *  - `GET /` serves `index.html`;
- *  - `GET /assets/<path>` serves the assets subtree (the spec #1 route);
- *  - `GET /<path>` serves root-relative page files: `index.html` references
- *    its css/js with relative paths (owner decision in PR #24 — the page must
- *    also render when opened straight from disk), so a page served at `/`
- *    requests `/styles.css` and `/js/app.js`;
- *  - `HEAD` mirrors every GET route with headers only (RFC 9110) — Ktor's own
- *    `static()` installs the same auto-HEAD; without it `HEAD /` answered 405
- *    (found by `scripts/smoke-test.sh` during the issue #34 device check).
- *
- * The tailcard route cannot shadow the API: Ktor resolves overlaps by selector
- * quality — constant 1.0 > parameter 0.8 > tailcard 0.1 — so `/status`,
- * `/files`, `/files/{id}` and the `/assets/` subtree keep their own handlers
- * (covered by StaticHandlerTest).
+ * Route registration (spec #1 + issue #6): `GET /` → `index.html`, the `/assets/` subtree, `/<path>` root-relative page files
+ * (relative css/js paths, PR #24), `HEAD` mirrors every GET (RFC 9110); the tailcard can't shadow the API (selector quality, StaticHandlerTest).
  */
 fun Routing.staticHandler(assets: StaticHandler) {
     // One handler per path shape, shared by the GET and HEAD registrations so
@@ -108,8 +89,7 @@ fun Routing.staticHandler(assets: StaticHandler) {
 
 /**
  * HEAD mirror of a GET route: same status, headers and `Content-Length`, no
- * body (RFC 9110 §9.3.2). Ktor's `static()` builds this from
- * `StaticContentAutoHead`; our custom routes get the equivalent scoped plugin.
+ * body (RFC 9110 §9.3.2) — the scoped-plugin equivalent of Ktor's `static()`.
  */
 private fun Route.autoHead(
     path: String,
@@ -117,9 +97,8 @@ private fun Route.autoHead(
 ): Route = head(path, body).also { it.install(FlitioStaticAutoHead) }
 
 /**
- * Route-scoped auto-HEAD, a copy of Ktor's private `StaticContentAutoHead`:
- * wraps the outgoing content into a headers-only twin right before the send,
- * so success answers and `not_found` errors are both body-less under HEAD.
+ * Route-scoped auto-HEAD (a copy of Ktor's private `StaticContentAutoHead`): wraps outgoing content into a headers-only twin
+ * before the send, so success answers and `not_found` are both body-less under HEAD.
  */
 private val FlitioStaticAutoHead =
     createRouteScopedPlugin("flitioStaticAutoHead") {

@@ -36,9 +36,8 @@ import java.io.IOException
 import java.security.MessageDigest
 
 /**
- * Contract tests for `POST /upload` (issue #10) on Ktor's in-process test engine:
- * success, missing `file`, both 413 paths, both 507 paths, chunked, RFC 5987,
- * a real 100 MB upload, ENOSPC mapping and parallel uploads.
+ * Contract tests for `POST /upload` (issue #10) on Ktor's in-process test engine: success, missing `file`, both 413 paths, both
+ * 507 paths, chunked, RFC 5987, a real 100 MB upload, ENOSPC mapping and parallel uploads.
  */
 @RunWith(RobolectricTestRunner::class)
 class UploadHandlerTest {
@@ -123,9 +122,8 @@ class UploadHandlerTest {
     }
 
     /**
-     * Multipart body streamed from a generator instead of a byte array: lets a
-     * test push 100 MB through the pipeline (and declare no Content-Length at all)
-     * without allocating the whole payload on the client side.
+     * Multipart body streamed from a generator instead of a byte array: lets a test push 100 MB through the pipeline (and declare
+     * no Content-Length at all) without allocating the whole payload on the client side.
      */
     private class MultipartStreamContent(
         private val head: ByteArray,
@@ -551,12 +549,9 @@ class UploadHandlerTest {
     @Test
     fun `filename star without a plain filename answers 400`() =
         startServer {
-            // Ktor 3.0.3 classifies a part as a file only by the plain `filename`
-            // parameter; without it the part is read as TEXT (FormItem) and the
-            // bytes cannot be recovered safely — RFC 6266 clients send both
-            // parameters, which is covered by the decoding test above.
-            // If a future Ktor classifies such a part as FileItem, this test will
-            // turn red on purpose — prefer switching it to 200 + decoded name then.
+            // Ktor 3.0.3 classifies a part as a file only by plain `filename`; without it the part reads as TEXT and the bytes
+            // can't be recovered safely — RFC 6266 clients send both. If a future Ktor classifies it as FileItem, this test turns
+            // red on purpose — prefer switching it to 200 + decoded name then.
             val body =
                 concat(
                     fileSection("name=\"file\"; filename*=UTF-8''%D0%BE%D1%82.txt").encodeToByteArray(),

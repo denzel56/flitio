@@ -4,11 +4,8 @@ import java.io.InputStream
 import java.io.OutputStream
 
 /**
- * Streaming copy in 8 KB chunks (issue #28 §4): enforces [maxBytes] *before*
- * the bytes reach the destination and returns the number actually written —
- * the authoritative size for metadata and the store. Shared by the incoming
- * upload path and the outgoing cache staging; heap stays flat for any file
- * size (NFR).
+ * Streaming copy in 8 KB chunks (#28 §4): enforces [maxBytes] *before* bytes reach the destination and returns the count actually
+ * written — the authoritative size. Shared by upload and cache staging; heap stays flat for any file size (NFR).
  */
 internal object StreamCopy {
     private const val BUFFER_SIZE = 8192

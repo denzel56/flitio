@@ -25,29 +25,22 @@ import java.io.File
 import kotlin.system.exitProcess
 
 /**
- * Composition root (issue #28 §2): creates the storage and network
- * dependencies and holds a *reference* to [serverLifecycle] — the single owner
- * of start/stop, the state machine and the idle-timer. All orchestration logic
- * lives elsewhere; what stays is dependency wiring, the mDNS lifetime (issue
- * #14) and the address shown in the FGS notification.
+ * Composition root (issue #28 §2): dependency wiring, mDNS lifetime (issue #14)
+ * and the FGS notification address; [serverLifecycle] owns start/stop/idle-timer.
  */
 class App : Application() {
     /** One instance per process, shared by [serverLifecycle] and the mDNS name. */
     private val appIdManager: AppIdManager by lazy { AppIdManager(this) }
 
     /**
-     * One instance per process (PR #26 review): [FileRepository] owns a
-     * SharedPreferences handle and a metadata lock — recreating it on every
-     * stop/start would accumulate duplicate locks over the same prefs. Stateless
-     * between calls, so sharing is safe.
+     * One instance per process (PR #26 review): [FileRepository] owns prefs +
+     * a metadata lock — recreating it on stop/start would duplicate locks.
      */
     private val fileRepository: FileRepository by lazy { FileRepository(this, appIdManager) }
 
     /**
      * Wi-Fi state for mDNS re-registration (issue #14): started once in
-     * [onCreate] and kept for the process lifetime — cheap (one callback
-     * registration) and the initial scan fills the address before the server
-     * ever starts.
+     * [onCreate]; the initial scan fills the address before the server starts.
      */
     private val networkMonitor: NetworkMonitor by lazy {
         NetworkMonitor(getSystemService(ConnectivityManager::class.java))
@@ -74,23 +67,16 @@ class App : Application() {
     }
 
     /**
-     * The device's TLS identity (issue #45): the AndroidKeyStore key is
-     * created by the keystore itself; only the public certificate lives in
-     * filesDir, so it can be read back (`run-as`, smoke test) and survives
-     * restarts. The host name is read lazily on every server start — an ID
-     * reset changes it and forces a fresh pair (expected: the browser's
-     * certificate exception then stops applying).
+     * TLS identity (issue #45): key in AndroidKeyStore, public cert in filesDir;
+     * host read per start — an ID reset forces a fresh pair (exception clears).
      */
     private val tlsIdentity: TlsIdentity by lazy {
         TlsIdentity(File(filesDir, TLS_CERTIFICATE_FILE)) { appIdManager.hostName }
     }
 
     /**
-     * The process-wide server state machine (issue #28 §2). `App` does not
-     * touch it beyond handing it to callers: `ServerService` calls
-     * [ServerLifecycle.start]/[stop] and observes [ServerLifecycle.status].
-     * The address source is the mDNS model (issue #14) — `GET /status`, the
-     * `Running` state and the notification all read the same `Addresses`.
+     * Process-wide server state machine (issue #28 §2) — `App` only passes it
+     * on; addresses come from the mDNS model (issue #14), one `Addresses` for all.
      */
     val serverLifecycle: ServerLifecycle by lazy {
         ServerLifecycle(
@@ -108,11 +94,8 @@ class App : Application() {
     }
 
     /**
-     * Factory of the screen's ViewModel (issue #16): the single place that
-     * wires the UI to the process-wide dependencies — lifecycle, file
-     * repository, app id and the mDNS name-conflict flag. The ViewModel holds
-     * no `Application` state itself beyond an application [Context] for
-     * `FileProvider`/`ContentResolver`.
+     * Factory of the screen's ViewModel (issue #16): wires the UI to the
+     * process-wide dependencies — lifecycle, repository, app id, mDNS conflict flag.
      */
     val mainViewModelFactory: ViewModelProvider.Factory by lazy {
         viewModelFactory {
@@ -130,14 +113,8 @@ class App : Application() {
     }
 
     /**
-     * «Сбросить ID» (issue #16): the id is already regenerated in [AppIdManager]
-     * when this runs, so the process has to come back under the new
-     * `flitio-<id>` name — exactly what the confirmation dialog promises.
-     *
-     * The relaunch intent is scheduled with [AlarmManager] *before* the
-     * process exits: the system delivers it into the fresh process (a direct
-     * `startActivity` here could die with us), and `START_STICKY` (issue #12)
-     * brings the FGS/server back in between with the new id.
+     * «Сбросить ID» (issue #16): id already regenerated in [AppIdManager]; the
+     * relaunch intent is scheduled *before* exit, `START_STICKY` (#12) covers the gap.
      */
     private fun restartProcess() {
         val relaunch =
@@ -152,11 +129,9 @@ class App : Application() {
                 relaunch,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
-        // Two independent relaunch paths (review of #35, item 4): the delayed
-        // alarm survives this process dying; the direct startActivity below is
-        // the fallback when an aggressive battery saver (EMUI) drops alarms —
-        // it hands the intent to system_server *before* we exit. If both fire,
-        // the second is a no-op: same task, CLEAR_TASK.
+        // Two relaunch paths (review of #35, item 4): the alarm survives this
+        // process dying; startActivity is the fallback when a battery saver
+        // (EMUI) drops alarms. If both fire, the second is a no-op (CLEAR_TASK).
         getSystemService(AlarmManager::class.java)
             .set(AlarmManager.RTC, System.currentTimeMillis() + RESTART_DELAY_MILLIS, pending)
         runCatching { startActivity(relaunch) }
@@ -177,27 +152,17 @@ class App : Application() {
                 mdnsAdvertiser.stop()
             }
         }
-        // Warm the app id off the main thread: the FGS notification reads
-        // serverAddress in onStartCommand, and the first-ever id generation
-        // performs a synchronous SharedPreferences commit (issue #12 review, #4).
-        // AppIdManager is thread-safe, so losing the race is harmless — and the
-        // id is re-read from it after every conflict regeneration (issue #14),
-        // so no cached copy of the name can go stale here.
+        // Warm the app id off the main thread: the FGS notification reads it in
+        // onStartCommand and the first generation commits synchronously (issue #12
+        // review, #4). Thread-safe, so losing the race is harmless.
         Thread({ appIdManager.hostName }, "flitio-appid-warmup")
             .apply { isDaemon = true }
             .start()
     }
 
     /**
-     * The address shown in the FGS notification — built from the same
-     * [com.flitio.network.Addresses] model as `GET /status` and the UI
-     * (issue #14): the `.local` target only while mDNS advertises it, then
-     * `IP:port`, and the host name as a last-resort label when no interface is
-     * up (the notification is built before the server reaches `Running`, so it
-     * usually shows `IP:port`). The port is the saved one (issue #49) — the
-     * same the terminator will bind first; after `Running` the model carries the
-     * actually bound port. The scheme is `https` (issue #45): the notification
-     * must be tappable/copyable into the address the browser actually opens.
+     * FGS notification address from the shared [Addresses] model (issue #14):
+     * `.local`/`IP:port`/host name, saved port until `Running` (#49), `https` (#45).
      */
     val serverAddress: String
         get() {

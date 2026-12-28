@@ -47,28 +47,8 @@ internal fun FilesSectionTitle(modifier: Modifier = Modifier) {
 }
 
 /**
- * Block 5 of the screen redesign (issue #58): the list becomes **one card** —
- * title on top, the rows (or the empty state) in the middle and the
- * «Последняя активность» footer under a divider at the bottom. The footer used
- * to float below the list in `MainScreen`; per the mock it is part of the card
- * now. Its *value* still comes from `ServerLifecycle` via `MainViewModel` —
- * #41 owns what counts as activity, this only owns where the line is drawn.
- *
- * **Accepted trade-off — PR #59 review, remark 4.** The rows are composed
- * eagerly: `MainScreen` is one `LazyColumn` of five top-level blocks and this
- * card is a *single item* of it, so the rows are not virtualised the way the
- * old `items(files)` were. For the MVP list (dozens of files) the cost is not
- * measurable and the card stays visually whole, so this is accepted on purpose
- * rather than by oversight. **If the list ever grows to hundreds, this is the
- * first place to rework**: a nested `LazyColumn` inside the card would restore
- * virtualisation but needs a height budget (`Modifier.heightIn(max = …)`) that
- * the mock does not define — that is the missing input, not the code.
- *
- * The section is **incoming-only** (issue #40, owner decision): files picked
- * on the phone are seen in the browser (`GET /files` keeps both directions),
- * while this card is labelled «Полученные» — so only `direction == incoming`
- * rows may appear here. The filter lives in
- * [com.flitio.ui.MainViewModel.files]; the HTTP contract is untouched.
+ * Block 5 of the redesign (#58): the list becomes **one card** — title, rows (or empty state) and the «Последняя активность» footer under a divider (value from `ServerLifecycle` via `MainViewModel`; #41 owns what counts).
+ * **Accepted trade-off (PR #59 remark 4):** rows are eager (one item of the screen LazyColumn, unvirtualised) — fine for dozens; incoming-only (#40), filter in [MainViewModel.files].
  */
 @Composable
 internal fun FilesCard(
@@ -113,11 +93,8 @@ internal fun FilesCard(
 }
 
 /**
- * Card footer of issue #58: a hairline divider, then the clock icon and the
- * grey «Последняя активность» line, **centred** (owner's review of PR #59 —
- * this row is not left-aligned). Hidden while there is no server to be active
- * (`null`), so the card never shows a stale "0 sec". The label itself is
- * graded by [lastActivityLabel] (issue #41).
+ * Card footer of #58: hairline divider, clock icon and the grey centred «Последняя активность» line (owner's PR #59 review — this
+ * row is not left-aligned). Hidden while there is no server (`null`) so the card never shows a stale "0 sec"; graded by [lastActivityLabel] (#41).
  */
 @Composable
 private fun FilesCardFooter(
@@ -154,11 +131,8 @@ private fun FilesCardFooter(
 }
 
 /**
- * The «Last activity» label with the coarse gradation of issue #41 (variant
- * C): «только что» below 10 s, then seconds, minutes and hours. The value
- * grows smoothly instead of flickering 0↔1 s because only content requests
- * (`/upload`, `/files`, `/files/{id}`) refresh it — a tab polling `GET
- * /status` never does.
+ * The «Last activity» label with the coarse gradation of #41 (variant C): «только что» < 10 s, then seconds, minutes, hours.
+ * It grows smoothly instead of flickering 0↔1 s because only content requests refresh it — a `/status` poll never does.
  */
 @Composable
 private fun lastActivityLabel(seconds: Int): String =
@@ -170,10 +144,8 @@ private fun lastActivityLabel(seconds: Int): String =
     }
 
 /**
- * One row of the list (`.row` of `styles.css`): name on top, size · date and
- * the actions below — [▸] open and [✕] hide, the two actions issue #16 gives
- * the phone list (there is deliberately **no download button**: transfer is
- * driven from the browser on the PC, owner decision for #16).
+ * One row of the list (`.row` of `styles.css`): name on top, size · date and the actions below — [▸] open and [✕] hide, the two
+ * actions #16 gives the phone list (deliberately **no download button**: transfer is driven from the browser, owner decision).
  */
 @Composable
 internal fun FileRow(
@@ -236,14 +208,8 @@ internal fun FileRow(
 }
 
 /**
- * Empty state of the list (issue #16, restyled by #58): the hand-drawn
- * `ic_warning_document` over the bold title and the grey hint, all centred.
- *
- * The illustration is the one icon of the redesign that material-icons does
- * not have — a plain document outline with a folded corner; the mock's rays
- * and then its exclamation badge were dropped on the owner's review («просто
- * иконку файла», «чтобы без кружка») — so it is a vector in `res/drawable`,
- * tinted with the theme's muted colour.
+ * Empty state of the list (#16, restyled by #58): the hand-drawn `ic_warning_document` over the bold title and grey hint, centred —
+ * the one icon material-icons lacks; rays and the badge were dropped on the owner's review («просто иконку файла», «без кружка»).
  */
 @Composable
 internal fun EmptyFilesState(modifier: Modifier = Modifier) {
@@ -289,8 +255,7 @@ private fun fileMeta(
 
 /**
  * Bytes → "1.5 MB" / "1,5 МБ" with binary (1024) steps — a port of
- * `formatSize` from `assets/js/format.js`, including the unit words of the
- * i18n dictionary (`R.array.size_units`, RU + EN).
+ * `formatSize` from `assets/js/format.js`, incl. the i18n unit words.
  */
 internal fun formatSize(
     byteCount: Long,

@@ -31,43 +31,8 @@ import java.io.IOException
 import java.io.InputStream
 
 /**
- * `POST /upload` — file upload from the browser (spec #1, FR-3.1…FR-3.6, FR-3b.7).
- *
- * Contract:
- *  - `multipart/form-data`, a single file per request under the `file` field;
- *  - optional `dir` field **before** `file` (issue #44): the folder inside
- *    `Download/flitio/` the file belongs to; Ktor reads parts sequentially and
- *    this handler stops at the file part, so a trailing `dir` would be drained
- *    after the save and silently ignored — the page always appends it first.
- *    The path is validated by `FileNames.sanitizeDirPath` inside the store
- *    (no `..`, no absolute paths, depth ≤ 8, length ≤ 512) → 400
- *    `invalid_path` / `path_too_long` before any byte of the file is read;
- *  - optional `size` field **before** `file` (issue #67): the exact file size
- *    in bytes declared by the client. A stream that ends at a different size
- *    is a truncated upload (the connection aborted mid-request) → the partial
- *    pending file is cleaned up like 413/507 and never reaches `GET /files`.
- *    Missing or unparsable → the size is unknown and no truncation check runs;
- *  - the file is streamed to the injected [FileStore] (never buffered whole in memory);
- *  - limits: file > [FileStore.MAX_FILE_SIZE] → 413 `file_too_large`, no `file` field → 400 `bad_request`,
- *    free space below "declared size + 10%" → 507 `no_space`;
- *  - every response carries `Cache-Control: no-store`;
- *  - errors are machine-readable only: `{"error":"<snake_case>"}` plus numeric/string
- *    data (`limit_bytes`, `name`, `available_bytes`) — never a message, never free
- *    text (spec #1). The code → status mapping lives in [toUploadError] (§28 §4).
- *
- * Free-space rule (owner review, PR #22): the pre-upload check requires
- * `available ≥ Content-Length + 10%` instead of the original 2× — a copy of the
- * file does not happen here, so 2× rejected uploads that would fit. **The percent
- * is computed from `Content-Length` — the whole multipart body (file + framing),
- * not from the bare file size**: a 1 GiB file needs ≈ 1.1 × (1 GiB + a few hundred
- * bytes of framing), so the margin quietly absorbs the framing as well. For
- * chunked requests (no `Content-Length`) the same rule is enforced while
- * streaming by [FreeSpaceGuard], so ENOSPC is never reached either way.
- *
- * @param availableBytes free bytes of the primary external storage; injected so tests
- *   can exercise the 507 paths without a real disk.
- * @param maxFileSize per-file limit; injected so tests can exercise the 413 paths
- *   without producing a 5 GiB body. Production value: [FileStore.MAX_FILE_SIZE].
+ * `POST /upload` — upload from the browser (spec #1, FR-3.x): multipart, one file per request; `dir` (#44) + `size` (#67) before `file`
+ * (else ignored → 400); 413 file_too_large; free ≥ body + 10% (PR #22, chunked [FreeSpaceGuard]) → 507; machine-readable errors ([toUploadError]).
  */
 fun Routing.uploadHandler(
     repository: FileStore,
@@ -77,13 +42,10 @@ fun Routing.uploadHandler(
     post("/upload") {
         val bodyLength = call.request.headers[HttpHeaders.ContentLength]?.toLongOrNull()
 
-        // Fast path: the multipart body is the file plus a few hundred bytes of
-        // framing, so `Content-Length > maxFileSize + slack` means the file itself
-        // is over the limit — reject before reading a byte. A body between
-        // maxFileSize and maxFileSize + slack may still hold an in-limit file
-        // (framing eats the difference), so it falls through to the exact
-        // streaming check inside FileRepository, which is authoritative for
-        // chunked or lying clients as well.
+        // Fast path: `Content-Length > maxFileSize + slack` means the file itself
+        // is over the limit — reject before reading a byte. A body within slack may
+        // still hold an in-limit file (framing), so it falls through to the
+        // repository's exact streaming check (authoritative for chunked/lying clients).
         if (bodyLength != null && bodyLength > maxFileSize + MULTIPART_OVERHEAD_SLACK) {
             return@post call.respondApiError(
                 ApiError.FILE_TOO_LARGE,
@@ -147,16 +109,10 @@ fun Routing.uploadHandler(
                     JSONObject().put("name", FILE_FIELD),
                 )
 
-            // Blocking java.io bridge (ByteReadChannel.toInputStream) on the IO
-            // pool: the repository writes to MediaStore with blocking streams.
-            // FreeSpaceGuard re-checks the disk while streaming (chunked uploads
-            // have no Content-Length to pre-check against).
-            //
-            // contentLength is the exact file size from the `size` field — never
-            // Content-Length (issue #67): the header counts multipart framing, so
-            // a short read against it would be indistinguishable from a complete
-            // file. Without the field the size is unknown and the streaming
-            // counter decides the limit.
+            // Blocking java.io bridge on the IO pool: the repository writes with
+            // blocking streams; FreeSpaceGuard re-checks disk while streaming
+            // (chunked has no Content-Length). `contentLength` is the `size` field,
+            // never Content-Length (#67 — that counts multipart framing).
             savedId =
                 withContext(Dispatchers.IO) {
                     repository.saveFile(
@@ -175,25 +131,10 @@ fun Routing.uploadHandler(
         } catch (e: CancellationException) {
             throw e
         } catch (e: FileStoreException) {
-            // The response goes out FIRST (issue #34): with `Expect: 100-continue`
-            // the file body is still in flight when the store refuses the insert,
-            // and answering only after a full drain left the client staring at
-            // "HTTP 100" until its curl --max-time (8 s / 20 s on the device).
-            // Ktor CIO flushes response bytes as they are written
-            // (ByteReadChannel.copyTo → flush per chunk), so the error reaches
-            // the client immediately — UploadExpectContinueTest reads the 500
-            // without ever sending the file payload.
-            //
-            // The body is then cancelled instead of drained (PR #36 review):
-            // a drain would pull the rest of the upload through the parser, and
-            // it cannot be bounded with withTimeoutOrNull either — Ktor's
-            // MultipartPart.release() runs `runBlocking { body.discard() }`,
-            // which blocks the thread rather than suspending, so no timeout can
-            // interrupt it (verified in ktor-io: discard() only exits early once
-            // the channel is closed). Cancelling the part channel stops the
-            // parser and makes the disposal in `finally` return at once; the
-            // connection then closes on its own (client disconnect after the
-            // response, or the engine's idle timeout).
+            // The response goes out FIRST (#34): with `Expect: 100-continue` the body
+            // is still in flight when the store refuses — flush-on-write reaches the
+            // client immediately (UploadExpectContinueTest). Then cancel the body, don't
+            // drain (PR #36): release() runs a blocking discard() no timeout can interrupt.
             val (error, data) = e.toUploadError(maxFileSize, availableBytes)
             call.respondApiError(error, data)
             fileItem?.provider()?.cancel(null)
@@ -249,9 +190,8 @@ private const val SIZE_FIELD = "size"
 private const val TAG = "UploadHandler"
 
 /**
- * RFC 5987 extended filename: `filename*=UTF-8''pct-encoded`. Ktor 3.0.3 reads
- * only the plain `filename` parameter in `originalFileName`, so clients that send
- * the extended form (or prefer it over a plain fallback) are decoded here.
+ * RFC 5987 extended filename: `filename*=UTF-8''pct-encoded`. Ktor 3.0.3 reads only the plain `filename` parameter in
+ * `originalFileName`, so clients sending the extended form are decoded here.
  */
 private val EXTENDED_FILENAME =
     Regex("""filename\*\s*=\s*['"]?utf-8''([^;'"]+)""", RegexOption.IGNORE_CASE)
@@ -293,13 +233,8 @@ private fun percentDecodeUtf8(value: String): String {
 }
 
 /**
- * InputStream over the file part that never cancels the underlying channel.
- * Closing `toInputStream()` closes (cancels) `part.body` — but when the
- * repository aborts mid-body (413/507), the multipart parser is still writing
- * into that channel, and cancelling it fails the whole call instead of letting
- * the error response reach the client. Closing drains the rest instead — the
- * same `runBlocking { body.discard() }` pattern Ktor's own `MultipartPart.release()`
- * uses; if the drain fails, the plain close remains as a fallback.
+ * InputStream over the file part that never cancels the channel: closing `toInputStream()` would cancel `part.body` and fail the call
+ * on a mid-body abort (413/507) — close drains instead (Ktor's `release()` pattern), plain close as fallback.
  */
 private fun partBodyStream(item: PartData.FileItem): InputStream {
     val channel = item.provider()
@@ -321,9 +256,8 @@ private fun partBodyStream(item: PartData.FileItem): InputStream {
 }
 
 /**
- * Consume the parts that follow the file so the multipart parser is not left
- * suspended on the remaining body. Failures are swallowed: the upload already
- * succeeded and Ktor discards whatever is left when the call completes.
+ * Consume the parts after the file so the parser isn't left suspended on the body; failures are swallowed — the upload already
+ * succeeded and Ktor discards the rest when the call completes.
  */
 private suspend fun drainTrailingParts(multipart: MultiPartData) {
     try {
@@ -339,15 +273,8 @@ private suspend fun drainTrailingParts(multipart: MultiPartData) {
 }
 
 /**
- * Streaming free-space guard for uploads whose length is not known upfront
- * (chunked): every [FREE_SPACE_CHECK_INTERVAL] bytes abort when
- * `free < bytesRead / FREE_SPACE_MARGIN_PERCENT`. By the end of the stream that
- * is the same "size + 10%" rule as the pre-upload check, and it always fires
- * before the volume fills up completely — ENOSPC is never reached.
- *
- * For uploads that passed the pre-check (`free0 ≥ 1.1 × bodyLength`) this guard
- * can never fire: `free0 − written < written / 10` requires
- * `written > bodyLength`, which the stream cannot exceed.
+ * Streaming free-space guard for chunked uploads: every [FREE_SPACE_CHECK_INTERVAL] bytes abort when `free < bytesRead / 10` —
+ * the same "+10%" rule as the pre-check, firing before the volume fills (never fires if the pre-check passed).
  */
 private class FreeSpaceGuard(
     private val delegate: InputStream,
@@ -398,19 +325,14 @@ private suspend fun ApplicationCall.respondUpload(
 }
 
 /**
- * Thrown by [FreeSpaceGuard] to signal "free space below the required margin".
- * Carries no text (issue #28 §4): [hasNoSpaceCause] in `ApiResponses.kt`
- * detects it by type.
+ * Thrown by [FreeSpaceGuard]; carries no text (#28 §4) — [hasNoSpaceCause]
+ * in `ApiResponses.kt` detects it by type → 507 `no_space`.
  */
 internal class UploadNoSpaceException : IOException(null as String?)
 
 /**
- * Free bytes of the volume that holds `Download/flitio/` (MediaStore.Downloads
- * lives on the primary external volume — StatFs is per-volume, so any path on that
- * volume reports the same numbers).
- *
- * When the value cannot be read the upload is not blocked — a real ENOSPC is
- * caught by [FreeSpaceGuard] while streaming.
+ * Free bytes of the volume holding `Download/flitio/` (StatFs is per-volume); unreadable → not blocked — a real ENOSPC is caught by
+ * [FreeSpaceGuard] while streaming.
  */
 @Suppress("DEPRECATION")
 private fun primaryStorageAvailableBytes(): Long =

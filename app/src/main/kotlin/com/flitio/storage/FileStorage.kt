@@ -5,14 +5,8 @@ import java.io.InputStream
 import java.io.OutputStream
 
 /**
- * Abstraction over the file store (production: MediaStore.Downloads with
- * RELATIVE_PATH=Download/flitio — the primary segment must be "Download",
- * issue #34).
- *
- * Extracted so that the repository rules — "<id>__" disk names, "(1)" collisions,
- * per-file limit, hide semantics, FR-3b.5 manual-delete filtering, IS_PENDING order —
- * can be tested on the JVM without Robolectric's shadow MediaStore (PR #21 review).
- * The per-file limit is [FileStore.MAX_FILE_SIZE].
+ * Abstraction over the file store (production: MediaStore.Downloads, RELATIVE_PATH=Download/flitio — primary segment must be
+ * "Download", #34), extracted so repository rules test on the JVM without Robolectric's shadow MediaStore (PR #21 review).
  */
 interface FileStorage {
     /**
@@ -38,9 +32,8 @@ interface FileStorage {
     fun openInput(uri: Uri): InputStream?
 
     /**
-     * Clear IS_PENDING and record the final size — only after the content has been
-     * fully written. The exact size exists only once the streaming write finishes
-     * (the HTTP layer cannot know it upfront), so it is passed here.
+     * Clear IS_PENDING and record the final size — only after the content has
+     * been fully written (the HTTP layer can't know it upfront).
      */
     fun markComplete(
         uri: Uri,
@@ -54,9 +47,8 @@ interface FileStorage {
     fun delete(uri: Uri)
 
     /**
-     * _IDs of the files currently present in the directory.
-     * Returns null when the query itself fails, so callers skip the existence
-     * filter instead of dropping the whole list on a transient error.
+     * _IDs of the files currently present in the directory; null when the query
+     * itself fails, so callers skip the filter instead of dropping the list.
      */
     fun existingIdsInDirectory(relativePathPattern: String): Set<Long>?
 

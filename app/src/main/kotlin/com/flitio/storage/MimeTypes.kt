@@ -1,10 +1,8 @@
 package com.flitio.storage
 
 /**
- * Extension → MIME map used when saving (issue #28 §4): the type is stored in
- * metadata once, and `GET /files` / `GET /files/{id}` answer from metadata
- * (spec #1: "Content-Type из метаданных"), never by re-guessing at response
- * time. Moved out of `FileRepository` — pure data, no repository state.
+ * Extension → MIME map used when saving (#28 §4): the type is stored in metadata
+ * once and served from it (spec #1), never re-guessed at response time.
  */
 internal object MimeTypes {
     private val BY_EXTENSION =

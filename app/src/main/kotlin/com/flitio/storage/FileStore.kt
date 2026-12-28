@@ -3,12 +3,8 @@ package com.flitio.storage
 import java.io.InputStream
 
 /**
- * Spec #4: files live only in `Download/flitio/` (`RELATIVE_PATH` of the
- * insert). The primary segment must be `Environment.DIRECTORY_DOWNLOADS`
- * ("Download") — MediaProvider validates it against the collection's allowed
- * directories and rejects "Downloads" with `IllegalArgumentException` on a real
- * device (issue #34). The user sees the localized "Downloads"/«Загрузки» in
- * the file manager; that is a display name, not the path.
+ * Spec #4: files live only in `Download/flitio/`. The primary segment must be `Environment.DIRECTORY_DOWNLOADS` ("Download") —
+ * MediaProvider validates it and rejects "Downloads" on a real device (#34); the file manager's «Загрузки» is a display name.
  */
 internal const val DIRECTORY_RELATIVE_PATH = "Download/flitio"
 
@@ -19,12 +15,8 @@ internal const val DIRECTORY_LIKE_PATTERN = "Download/flitio%"
 internal const val NO_MEDIA_STORE_ID = -1L
 
 /**
- * Machine code of a file operation failure (issue #28 §4).
- *
- * Exceptions and HTTP answers carry only codes — never human-readable text
- * (spec #1 language policy: the server answers with codes, the client maps a
- * code to a localized string). The code → HTTP-status mapping lives in one
- * place: `server/ApiResponses.kt`.
+ * Machine code of a file operation failure (#28 §4): exceptions and HTTP answers carry only codes, never human text (spec #1);
+ * the code → HTTP-status mapping lives in `server/ApiResponses.kt`.
  */
 enum class FileErrorCode {
     /** Declared or streamed size above the per-file limit → 413. */
@@ -47,12 +39,8 @@ enum class FileErrorCode {
 }
 
 /**
- * Base exception of every file-store failure: a [FileErrorCode] plus the
- * original cause (whose message may aid logs). No repository-authored text.
- *
- * `open` (not `sealed`) so low-level helpers such as [StreamCopy] can throw it
- * directly without depending on the facade's nested subclasses (PR #29 review,
- * item 7); callers map it by [code], not by type.
+ * Base exception of every file-store failure: a [FileErrorCode] plus the cause (message may aid logs), no authored text. `open`
+ * (not `sealed`) so helpers like [StreamCopy] throw it (PR #29 review, 7); callers map by [code], not by type.
  */
 open class FileStoreException(
     val code: FileErrorCode,
@@ -60,10 +48,8 @@ open class FileStoreException(
 ) : RuntimeException(cause?.message, cause)
 
 /**
- * The minimal surface of [FileRepository] that the HTTP handlers need
- * (issue #28 §3): `server/` depends on this interface and on plain types
- * ([FileMetadata], [OpenedFile]) — never on the facade class; `App` injects the
- * repository implementation. Byte-level access stays behind [FileStorage].
+ * The minimal surface of [FileRepository] the HTTP handlers need (#28 §3): `server/` depends on this interface and plain types,
+ * never the facade; `App` injects the implementation. Byte access stays behind [FileStorage].
  */
 interface FileStore {
     /** Metadata by id; null when the id is unknown. */
@@ -79,12 +65,8 @@ interface FileStore {
     fun hideFile(id: String): Boolean
 
     /**
-     * Stream a file into `Download/flitio/[dir]`; returns the new id.
-     * Throws [FileRepository.FileSaveException] (a [FileStoreException]) on failure.
-     *
-     * @param dir validated folder path inside `Download/flitio/` ('' = root,
-     *   issue #44); re-validated here so no caller can reach the store with an
-     *   unsafe path.
+     * Stream a file into `Download/flitio/[dir]`; returns the new id, throws [FileRepository.FileSaveException] on failure.
+     * [dir] is validated ('' = root, #44), re-validated here so no caller can reach the store with an unsafe path.
      */
     fun saveFile(
         fileName: String,
@@ -109,11 +91,8 @@ interface FileStore {
         const val MAX_FILE_SIZE = 5L * 1024 * 1024 * 1024
 
         /**
-         * Spec #1 id contract: 6–32 lowercase hex chars, enforced by
-         * `GET/DELETE /files/{id}`. Records written before #11 stored a dashed
-         * UUID (36 chars with `-`), which can never pass the regex — such ids
-         * are dropped from the list instead of being handed out with a `url`
-         * that 404s (PR #23 review).
+         * Spec #1 id contract: 6–32 lowercase hex chars, enforced by `GET/DELETE /files/{id}`; pre-#11 dashed UUIDs can never pass
+         * and are dropped from the list instead of handed out with a `url` that 404s (PR #23 review).
          */
         val FILE_ID_PATTERN = Regex("^[a-f0-9]{6,32}$")
     }

@@ -22,13 +22,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * `ServerEngine.addresses` contract (PR #23 review, issue #14): `GET /status`
- * must never advertise the bind address `0.0.0.0` (not connectable) — only the
- * real LAN IP and the `.local` name while mDNS actually advertises it.
- *
- * Also the two activity counters of issue #41 (variant C): `/status` polling
- * and the static page must refresh the idle-timer counter only, never the
- * «Last activity» one.
+ * `ServerEngine.addresses` contract (PR #23, issue #14): `GET /status` must never advertise `0.0.0.0` — only the real LAN IP and
+ * the `.local` name while mDNS advertises it. Also #41 counters: `/status` polling and static pages refresh only the idle-timer one.
  */
 @RunWith(RobolectricTestRunner::class)
 class ServerEngineTest {

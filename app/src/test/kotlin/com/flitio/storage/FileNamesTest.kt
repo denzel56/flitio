@@ -6,11 +6,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Issue #28 §4: filename sanitization and collision resolution live in their
- * own unit (extracted from the 705-line `FileRepository`), so these rules are
- * testable without Robolectric, MediaStore or SharedPreferences. The old tests
- * through `FileRepository.sanitizeFileName`/`withSuffix` stay as a check that
- * the facade delegates 1:1.
+ * Issue #28 §4: filename sanitization and collision resolution live in their own unit (extracted from the 705-line
+ * `FileRepository`), so the rules test without Robolectric/MediaStore/prefs; the facade-delegation tests stay as a 1:1 check.
  */
 class FileNamesTest {
     @Test

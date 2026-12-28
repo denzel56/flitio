@@ -16,8 +16,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 
 /**
- * Issue #12: the FGS notification must carry the localized "flitio is
- * running" title, the address passed in by the caller, and a working Stop
+ * Issue #12: the FGS notification must carry the localized "flitio is running" title, the caller's address and a working Stop
  * action; the channel must be registered with `IMPORTANCE_LOW`.
  */
 @RunWith(RobolectricTestRunner::class)

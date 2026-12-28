@@ -5,14 +5,8 @@ import android.content.SharedPreferences
 import org.json.JSONObject
 
 /**
- * SharedPreferences-backed store of file metadata (issue #28 §4): keys, the
- * id list and read-modify-write of a single record — nothing else.
- *
- * One shared [lock] guards every compound mutation (the same role
- * `FileRepository.metadataLock` played before the split); callers that read a
- * consistent *view* of the whole list (visibility, hide) hold [lock] across
- * several store calls. `commit()` (not `apply()`) is kept deliberately: the
- * upload path must not report success before the record is durable.
+ * SharedPreferences-backed store of file metadata (#28 §4): keys, the id list, read-modify-write. One shared [lock] guards every
+ * compound mutation (readers of a consistent *view* hold it too); `commit()` over `apply()` — success only once durable.
  */
 internal class MetadataStore(
     context: Context,

@@ -11,19 +11,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Issue #15: the type scale (28/24/20/15/13, line-height ×1.4, one sans-serif)
- * and the corner radii (16–20 dp) must not drift — they are the same
- * numbers the browser page uses (`styles.css`). [PaletteTest] guards the
- * colors; this test guards the sizes, so an accidental edit or a slot left
- * at a Material default (57/45/36/22/16/14/12/11 sp) fails the build.
- *
- * **24 is an owner-directed step, not drift** (PR #59 review: «шрифт адреса
- * можно увеличить до 22-24»): it carries the connection-card address alone.
- * `styles.css` is untouched because no page element uses 24 — the page's h2
- * stays 20, so the two sides do not diverge on anything they share.
- *
- * Plain JUnit: the values are pure Compose primitives, no Android runtime
- * needed.
+ * Issue #15: the type scale (28/24/20/15/13, ×1.4, one sans-serif) and the corner radii (16–20 dp) must not drift — the same
+ * numbers the browser page uses. [PaletteTest] guards colors, this sizes. **24 is owner-directed, not drift** (PR #59): it carries the address alone; `styles.css` stays at h2 20. Plain JUnit.
  */
 class ScaleTest {
     /** Every Typography slot by name — all 30 (base and `…Emphasized`). */

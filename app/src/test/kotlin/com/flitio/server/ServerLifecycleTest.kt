@@ -15,10 +15,8 @@ import org.robolectric.Shadows.shadowOf
 private val TEST_ADDRESSES = Addresses(localName = "flitio-test.local", ipv4 = "192.168.1.10", port = 17321)
 
 /**
- * Issue #28 §2: `ServerLifecycle` is the single owner of start/stop, the
- * `StateFlow<ServerStatus>` state machine and the idle-timer. A fake
- * [ServerControl] stands in for the Ktor engine — no port is bound — and the
- * timeout/interval are shortened so the idle test runs in milliseconds.
+ * Issue #28 §2: `ServerLifecycle` is the single owner of start/stop, the state machine and the idle-timer. A fake [ServerControl]
+ * stands in for the engine (no port bound); timeout/interval are shortened so the idle test runs in milliseconds.
  */
 @RunWith(RobolectricTestRunner::class)
 class ServerLifecycleTest {

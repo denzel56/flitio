@@ -27,13 +27,8 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * Issue #45 end-to-end on a plain JVM: a real [TlsTerminator] in front of a
- * real (minimal) HTTP backend — TLS round-trip, the cleartext→301 migration,
- * rejection of foreign hosts/ports, a 1 MiB payload and concurrency.
- *
- * The device identity is stood in by a software key through the same
- * [TlsKeyManager] the AndroidKeyStore path builds, so only the keystore glue
- * itself stays untested here.
+ * Issue #45 end-to-end on a plain JVM: a real [TlsTerminator] in front of a real (minimal) HTTP backend — TLS round-trip, the
+ * cleartext→301 migration, rejection of foreign hosts/ports, a 1 MiB payload, concurrency; a software key stands in for AndroidKeyStore.
  */
 class TlsTerminatorTest {
     private lateinit var backend: ServerSocket

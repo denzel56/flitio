@@ -23,28 +23,8 @@ import javax.net.ssl.X509ExtendedKeyManager
 import kotlin.concurrent.withLock
 
 /**
- * The public TLS front door of the server (issue #45, owner decision
- * 2026-12-12: HTTPS only, CIO stays the engine).
- *
- * Ktor CIO refuses HTTPS connectors outright
- * (`CIOApplicationEngine`: «CIO Engine does not currently support HTTPS»),
- * so this class terminates TLS *in front of* it: the public port speaks
- * TLS/1.2–1.3 with the device identity ([TlsKeyManager]), the Ktor engine
- * listens on `127.0.0.1` an ephemeral port, and every decrypted byte is
- * piped to it. Plain HTTP on the same port never reaches Ktor — it gets a
- * `301` to `https://` (the migration of old saved tabs), gated by the same
- * Host allowlist the in-server request guard uses, or the connection is
- * dropped.
- *
- * Threading: one accept loop; each connection gets the handler thread for
- * the client→backend pump and one pooled thread for backend→client. Both
- * pumps serialise every SSLEngine call (and every write to the client
- * socket) on the relay lock — wrap/unwrap from two threads at once is not
- * safe, and interleaved writes would corrupt the TLS byte stream.
- *
- * Everything here is plain JVM sockets + JSSE, so [TlsTerminatorTest] runs
- * the whole path (TLS round-trip, redirect, rejection, large payload)
- * without a device.
+ * The public TLS front door (issue #45): CIO refuses HTTPS, so this terminates TLS *in front of* it — public port TLS 1.2/1.3 with
+ * [TlsKeyManager], Ktor on `127.0.0.1` ephemeral; cleartext gets a Host-gated `301`. Plain JVM sockets + JSSE → [TlsTerminatorTest].
  */
 internal class TlsTerminator(
     // Strictly the extended manager: a plain X509KeyManager is silently
@@ -73,10 +53,8 @@ internal class TlsTerminator(
     private var expectedPort = 0
 
     /**
-     * Bind the public port only ([port] = 0 in tests → ephemeral). Throws
-     * [java.net.BindException] when the port is taken — the engine walks its
-     * candidate list on that, exactly as it did when Ktor bound directly.
-     * No traffic flows until [startAccepting].
+     * Bind the public port only ([port] = 0 in tests → ephemeral); throws [java.net.BindException] — the engine walks its candidate
+     * list on that. No traffic flows until [startAccepting].
      */
     fun bind(port: Int) {
         serverSocket.reuseAddress = true
@@ -131,8 +109,7 @@ internal class TlsTerminator(
     }
 
     /**
-     * One connection: read the first byte and decide — TLS handshake, a
-     * cleartext HTTP request to redirect, or garbage to drop. The deadline
+     * One connection: read the first byte and decide — TLS handshake, cleartext HTTP to redirect, or garbage to drop; the deadline
      * keeps a silent peer from pinning a pool thread.
      */
     private fun handleConnection(client: Socket) {
@@ -236,14 +213,8 @@ internal class TlsTerminator(
     }
 
     /**
-     * The byte pumps of one TLS connection. Invariants:
-     *
-     *  - every `SSLEngine` call and every client-socket write happens under
-     *    [lock] (engine state and the output stream are not thread-safe);
-     *  - [shutdown] runs exactly once and closes both sockets, which is what
-     *    unblocks the other pump;
-     *  - after the handshake the client read timeout is dropped to zero — an
-     *    idle keep-alive connection is the normal case, not a stall.
+     * The byte pumps of one TLS connection: every `SSLEngine` call and client write under [lock], [shutdown] runs once and closes
+     * both sockets (unblocking the other pump), and after the handshake the read timeout drops to zero (keep-alive is normal).
      */
     private inner class Relay(
         private val client: Socket,
@@ -254,9 +225,8 @@ internal class TlsTerminator(
         private val lock = ReentrantLock()
 
         /**
-         * Bounded wait while the engine demands inbound bytes before it can
-         * wrap (key update): the client pump delivers them under [lock], and
-         * the timeout slice means no wakeup can ever be lost.
+         * Bounded wait while the engine demands inbound bytes before it can wrap (key update): the client pump delivers them under
+         * [lock]; the timeout slice means no wakeup can be lost.
          */
         private val wrapCondition = lock.newCondition()
 
@@ -414,10 +384,8 @@ internal class TlsTerminator(
         }
 
         /**
-         * Emit whatever the engine wants to say without application input:
-         * the handshake flights, post-handshake tickets, alerts. The guard
-         * bounds a pathological engine — a healthy one always makes progress
-         * per `NEED_WRAP` call.
+         * Emit whatever the engine says without application input: handshake
+         * flights, tickets, alerts; the guard bounds a pathological engine.
          */
         private fun flushPendingWraps() {
             var guard = 0
@@ -517,16 +485,8 @@ internal class TlsTerminator(
 }
 
 /**
- * `Location: https://<Host><path>` for a cleartext request that arrived on
- * the TLS port — the http→https migration of old saved tabs (issue #45).
- *
- * Returns null when the request must be dropped without a response: a
- * malformed head, a `Host` outside the allowlist or a foreign port would
- * otherwise make the phone an open redirector on the LAN. The gate is the
- * very pair the Ktor request guard uses ([isAllowedHost] /
- * [isExpectedPort]), so «what may address this server» has one definition.
- *
- * Top-level and `internal`: unit-tested directly, no sockets needed.
+ * `Location: https://<Host><path>` for a cleartext request on the TLS port — the http→https migration of old saved tabs (#45).
+ * Null = drop: a malformed head or a `Host` failing [isAllowedHost]/[isExpectedPort] would make the phone an open redirector.
  */
 internal fun redirectLocation(
     requestHead: ByteArray,

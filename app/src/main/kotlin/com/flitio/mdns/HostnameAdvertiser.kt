@@ -1,15 +1,8 @@
 package com.flitio.mdns
 
 /**
- * Advertises the `.local` **host name** of the app on the LAN (issue #14).
- *
- * Why a separate seam from [MdnsAdvertiser]: `NsdManager.registerService`
- * registers a DNS-SD *service* (`flitio-<id>._http._tcp.local`), whose SRV
- * record points at the *device's* host name — it never creates an A record
- * for `flitio-<id>.local`, which is what a browser resolves when the user
- * types the address. [MdnsResponder] supplies that A record over raw UDP 5353;
- * this interface lets `MdnsAdvertiser` drive it and lets tests substitute a
- * deterministic fake instead of binding sockets.
+ * Advertises the `.local` **host name** (issue #14): `NsdManager` registers a DNS-SD service, never an A record — [MdnsResponder]
+ * answers that A query over UDP 5353; this seam lets tests substitute a fake instead of binding sockets.
  */
 interface HostnameAdvertiser {
     /**

@@ -6,17 +6,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * Issue #15 (found during the on-device check, PR #33): `contentColorFor`
- * resolves a background color to its content color by *value* — when two
- * roles share one hex, the first matching branch of the chain wins. With a
- * white `errorContainer` the plain `Surface { Text() }` of the stub rendered
- * error-colored text, because `contentColorFor(#FFFFFF)` matched
- * `errorContainer -> onErrorContainer` before `surface -> onSurface`.
- *
- * These assertions pin the invariant: every palette color used as a surface
- * background resolves to the content color the design intends — white keys
- * to dark text, red keys to white content, and so on — regardless of the
- * order Material3 uses internally.
+ * Issue #15 (found on-device, PR #33): `contentColorFor` resolves by *value* — with a white `errorContainer` the plain `Surface { Text() }` rendered error-colored text (`contentColorFor(#FFFFFF)` matched `errorContainer` before `surface`). These
+ * assertions pin the invariant: white keys resolve to dark content, red keys to white — whatever order Material3 uses internally.
  */
 class ContentColorTest {
     private val scheme = FlitioColorScheme

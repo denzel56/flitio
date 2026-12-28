@@ -1,13 +1,8 @@
 package com.flitio.storage
 
 /**
- * Filename sanitization and collision resolution (issue #28 §4) — extracted
- * from `FileRepository` so the rules are unit-testable on their own
- * ([FileNamesTest]) and the facade stays small.
- *
- * The sanitized name is the *user-visible* part of the disk name
- * `<id>__<sanitized-name>` (spec #4): callers pass a `maxLength` that already
- * accounts for the id prefix and a possible collision suffix.
+ * Filename sanitization and collision resolution (#28 §4) — extracted from `FileRepository` for unit tests ([FileNamesTest]).
+ * The sanitized name is the user-visible part of `<id>__<sanitized-name>` (spec #4); `maxLength` accounts for prefix + suffix.
  */
 internal object FileNames {
     const val MAX_FILENAME_LENGTH = 255
@@ -80,14 +75,8 @@ internal object FileNames {
     }
 
     /**
-     * Validate and sanitize the folder path of an upload (`dir` field, issue
-     * #44): '' stays '' (root), segments are sanitized like file names, and
-     * anything that could escape `Download/flitio/` or overflow the filesystem
-     * is rejected with a code — [FileErrorCode.INVALID_PATH] for traversal /
-     * absolute paths, [FileErrorCode.PATH_TOO_LONG] for depth or length.
-     *
-     * Idempotent: sanitizing an already sanitized path changes nothing, so
-     * callers may defend themselves by calling it again (FileSaver does).
+     * Validate and sanitize the upload `dir` field (#44): '' stays '' (root), segments sanitized like file names; traversal or
+     * absolute paths → INVALID_PATH, depth/length overflow → PATH_TOO_LONG. Idempotent, so callers may defend by calling again.
      */
     fun sanitizeDirPath(rawPath: String): String {
         if (rawPath.isEmpty()) {
@@ -113,10 +102,8 @@ internal object FileNames {
     }
 
     /**
-     * Insert " (n)" before the file extension: "report.pdf" → "report(1).pdf"
-     * (no space before the suffix — owner decision, issue #44).
-     * The extension is the part after the *last* dot (same rule as [sanitize]),
-     * so the counter goes before ".gz", not before ".tar.gz".
+     * Insert " (n)" before the extension: "report.pdf" → "report(1).pdf" (no space —
+     * owner decision #44); the extension is after the *last* dot (as in [sanitize]).
      */
     fun withSuffix(
         name: String,
@@ -131,13 +118,8 @@ internal object FileNames {
     }
 
     /**
-     * Find a free display name: [baseName] when nothing claims it, otherwise
-     * "(1)", "(2)"… up to 999 attempts; throws
-     * [FileRepository.FileSaveException.InvalidFileName] when every candidate
-     * is taken (spec #4 — never silently overwrite).
-     *
-     * @param isTaken answers whether a candidate is already in use; owned by
-     *   the caller because only it knows the metadata and the live store rows.
+     * Find a free display name: [baseName] when free, else "(1)", "(2)"… up to 999; throws InvalidFileName when all taken (spec #4 —
+     * never silently overwrite). [isTaken] is owned by the caller — only it knows metadata and live store rows.
      */
     fun unique(
         baseName: String,

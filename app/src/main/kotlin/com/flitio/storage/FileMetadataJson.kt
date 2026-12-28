@@ -3,10 +3,8 @@ package com.flitio.storage
 import org.json.JSONObject
 
 /**
- * JSON (de)serialization of [FileMetadata] (issue #28 §4) — kept next to the
- * store that persists it. Field set and order match the pre-split
- * `buildFileMetadataJson`/`fromJson` byte for byte, so records written by older
- * builds keep parsing and new records stay readable by them.
+ * JSON (de)serialization of [FileMetadata] (#28 §4), next to the store that persists it; field set/order match the pre-split
+ * format byte for byte, so older records keep parsing and vice versa.
  */
 internal object FileMetadataJson {
     fun parse(json: String): FileMetadata? =

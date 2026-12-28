@@ -25,24 +25,8 @@ sealed interface WifiState {
 }
 
 /**
- * Turns `ConnectivityManager.NetworkCallback` events into [wifiState]
- * (issue #14). Registered for the process lifetime by [com.flitio.App];
- * `MdnsAdvertiser` listens to it to register/re-register/deregister mDNS on
- * every Wi-Fi/IP change (FR-2.2).
- *
- * Threading: the system delivers the callbacks on the main thread (the
- * callback registered via the 2-arg `registerNetworkCallback` runs on the
- * default internal Handler), so state writes and listener delivery happen on
- * one thread and stay ordered. Listeners are invoked inline, right after the
- * flow is updated — they must be cheap and must not re-enter
- * [start]/[stop] (they are called from inside the delivery).
- *
- * Address source: `LinkProperties` — the only callback payload that carries
- * addresses ([onLinkPropertiesChanged]). Per the platform docs synchronous
- * `ConnectivityManager` calls are racy *inside* `onCapabilitiesChanged`/
- * `onLost`, so the read in [onAvailable] is best-effort (a null answer just
- * waits for the authoritative `onLinkPropertiesChanged`) and `onCapabilitiesChanged`
- * deliberately does not read anything — capabilities contain no address.
+ * Turns `ConnectivityManager.NetworkCallback` events into [wifiState] (issue #14 / FR-2.2). Callbacks arrive on the main thread — * state writes and inline listener delivery stay ordered; listeners must be cheap and not re-enter [start]/[stop]. Address source is
+ * `LinkProperties`; sync reads in other callbacks are racy per platform docs, so [onAvailable] is best-effort, the rest read nothing.
  */
 class NetworkMonitor(
     private val connectivityManager: ConnectivityManager,
@@ -68,9 +52,8 @@ class NetworkMonitor(
     @Volatile private var started = false
 
     /**
-     * Exposed for tests: Robolectric's `ShadowConnectivityManager` can drive
-     * `onLinkPropertiesChanged` only by invoking the callback directly (it
-     * fires `onAvailable`/`onCapabilitiesChanged`/`onLost` itself).
+     * Exposed for tests: Robolectric's shadow can drive
+     * `onLinkPropertiesChanged` only by invoking the callback directly.
      */
     internal val networkCallback: ConnectivityManager.NetworkCallback =
         object : ConnectivityManager.NetworkCallback() {
@@ -111,8 +94,7 @@ class NetworkMonitor(
 
     /**
      * Begin monitoring: publish the current state from a synchronous scan
-     * (outside any callback — sync calls are fine there), then subscribe.
-     * Idempotent.
+     * (outside any callback), then subscribe. Idempotent.
      */
     fun start() {
         if (started) return
@@ -122,10 +104,8 @@ class NetworkMonitor(
     }
 
     /**
-     * Stop monitoring and reset to [WifiState.NoWifi] — without callbacks we
-     * cannot claim Wi-Fi is up. Idempotent; the platform docs wrap
-     * `unregisterNetworkCallback` in a catch because it may throw when the
-     * callback was never registered.
+     * Stop monitoring and reset to [WifiState.NoWifi] — without callbacks we cannot claim Wi-Fi is up. Idempotent (unregister may
+     * throw if never registered — platform docs wrap it in a catch).
      */
     fun stop() {
         if (!started) return
@@ -140,11 +120,8 @@ class NetworkMonitor(
     }
 
     /**
-     * Observe Wi-Fi changes. Delivered inline on the callback thread; the
-     * current value is *not* replayed — read [wifiState] once after adding if
-     * the initial state matters (the delivery is ordered, so no update is lost
-     * between add and read: a concurrent change blocks on this thread and is
-     * delivered after the read).
+     * Observe Wi-Fi changes, delivered inline on the callback thread. The current value is *not* replayed — read [wifiState] once
+     * after adding; delivery is ordered, so nothing is lost between add and read.
      */
     fun addWifiStateListener(listener: (WifiState) -> Unit) {
         listeners.add(listener)

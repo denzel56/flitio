@@ -1,12 +1,8 @@
 package com.flitio.storage
 
 /**
- * Metadata of one file (spec #1, issue #28 §4).
- *
- * Top-level (moved out of the `FileRepository` facade on PR #29 review, item 4):
- * [FileStore] and the HTTP handlers reference this type, so the server layer no
- * longer depends on the facade class itself. Serialization lives in
- * [FileMetadataJson] next to the store that persists it.
+ * Metadata of one file (spec #1, #28 §4), top-level since PR #29 (item 4) so [FileStore] and the handlers don't reference the
+ * facade; serialization in [FileMetadataJson] next to the store that persists it.
  */
 data class FileMetadata(
     val id: String,

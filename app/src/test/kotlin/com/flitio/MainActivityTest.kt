@@ -16,15 +16,8 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
- * Issue #13 (FR-1.1): opening `MainActivity` starts the server without a
- * button, and reopening it after an *idle*-stop starts it again.
- *
- * Robolectric only records the `startForegroundService` intent — the service
- * never runs, so no port is bound and `App.serverLifecycle` stays `Idle`
- * (exactly the state an idle-stop leaves behind: restartable, not explicitly
- * stopped). Because `Running` is unreachable here, the "no duplicate start
- * while the server runs" gate lives in `ServerLifecycleTest`
- * (`starting is not requested while the server is running`).
+ * Issue #13 (FR-1.1): opening `MainActivity` starts the server without a button, and reopening after an *idle*-stop starts it again.
+ * Robolectric only records the `startForegroundService` intent (service never runs, lifecycle stays `Idle`); the "no duplicate start" gate lives in `ServerLifecycleTest`.
  */
 @RunWith(RobolectricTestRunner::class)
 class MainActivityTest {
@@ -62,11 +55,8 @@ class MainActivityTest {
     @Test
     @Config(sdk = [37])
     fun `fresh open requests ACCESS_LOCAL_NETWORK on Android 17`() {
-        // Issue #32: targetSdk 37 + API 37+ — the runtime request must be
-        // launched together with POST_NOTIFICATIONS. The SDK is pinned instead
-        // of relying on Robolectric's default: a default below 37 would skip
-        // the gate silently and this test would keep passing for the wrong
-        // reason only if the request still happened — it would not.
+        // Issue #32: targetSdk 37 + API 37+ — the runtime request must be launched together with POST_NOTIFICATIONS. The SDK is
+        // pinned instead of Robolectric's default: a default below 37 would skip the gate silently and the test would pass for the wrong reason.
         val controller = Robolectric.buildActivity(MainActivity::class.java).create().start()
 
         val request = shadowOf(controller.get()).lastRequestedPermission
@@ -100,12 +90,8 @@ class MainActivityTest {
 
     @Test
     fun `recreation with saved state still requests the start from onStart`() {
-        // Rotation/recreation passes a non-null Bundle to onCreate — the old
-        // code gated the start on savedInstanceState == null there. The start
-        // now lives in onStart, which fires after every onCreate, so an Idle
-        // server (e.g. after an idle-stop that raced the recreation) is still
-        // requested. The fresh-open gate itself is covered by
-        // ServerLifecycleTest (explicit stop survives recreation).
+        // Rotation/recreation passes a non-null Bundle, but the start lives in onStart, which fires after every onCreate — an Idle
+        // server (e.g. after a raced idle-stop) is still requested. The fresh-open gate itself: ServerLifecycleTest.
         val controller = Robolectric.buildActivity(MainActivity::class.java).create().start()
         shadowOf(app).clearStartedServices()
         controller.stop().destroy()

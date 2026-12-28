@@ -36,14 +36,8 @@ import org.robolectric.Shadows.shadowOf
 private val TEST_ADDRESSES = Addresses(localName = "flitio-test.local", ipv4 = "192.168.1.10", port = 17321)
 
 /**
- * Issue #60: the screen's «Запустить»/«Повторить» must (re)create the FGS
- * session — after «Остановить» the service is destroyed, and a bare
- * `lifecycle.start()` would bring the server up with no notification and no
- * foreground protection.
- *
- * Robolectric only records the `startForegroundService` intent (the service
- * never runs); the ViewModel runs on a fake [ServerControl] (no port bind, no
- * Ktor), so a click exercises exactly the wiring under test.
+ * Issue #60: the screen's «Запустить»/«Повторить» must (re)create the FGS session — a bare `lifecycle.start()` after «Остановить»
+ * would bring the server up with no notification. Robolectric only records the intent; the ViewModel runs on a fake [ServerControl].
  */
 @RunWith(RobolectricTestRunner::class)
 class MainScreenStartTest {
