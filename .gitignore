@@ -30,6 +30,7 @@ keystore.properties
 
 # --- Служебное окружения агентов ---
 /skills
+/AGENTS.md
 
 # --- Kotlin IDE artifacts ---
 .kotlin/
