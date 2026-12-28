@@ -1,6 +1,6 @@
 # flitio
 
-[English](#english) · [Русский](#русский)
+[![English](https://img.shields.io/badge/%F0%9F%8C%90-English-6C8EF5)](#english) [![Русский](https://img.shields.io/badge/%F0%9F%8C%90-%D0%A0%D1%83%D1%81%D1%81%D0%BA%D0%B8%D0%B9-6C8EF5)](#русский)
 
 **flitio** — Android-приложение для передачи файлов между телефоном и любым
 компьютером в одной локальной сети. Телефон поднимает локальный **HTTPS**-сервер
@@ -122,6 +122,8 @@ bee2140c6f35860206d4d2bca593d5dd5399047fcb827565e30956c8bf1968e3
 
 MVP criterion: open the app → open the saved tab → drop a file. Work is tracked in issues.
 
+[![🇷🇺 Перейти на русский](https://img.shields.io/badge/%F0%9F%8C%90-%D0%A0%D1%83%D1%81%D1%81%D0%BA%D0%B8%D0%B9-6C8EF5)](#русский)
+
 ---
 
 ## Русский
@@ -235,3 +237,5 @@ bee2140c6f35860206d4d2bca593d5dd5399047fcb827565e30956c8bf1968e3
 
 MVP-критерий: открыть приложение → открыть сохранённую вкладку → перетащить файл.
 Задачи ведутся по issue.
+
+[![🇬🇧 Перейти на English](https://img.shields.io/badge/%F0%9F%8C%90-English-6C8EF5)](#english)
