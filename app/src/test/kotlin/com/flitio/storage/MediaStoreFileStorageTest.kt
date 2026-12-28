@@ -15,9 +15,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 
 /**
- * Integration checks of the production [FileStorage] against Robolectric's
- * shadow ContentResolver: verifies the exact ContentValues handed to MediaStore.
- * Repository logic itself is covered by [FileRepositoryTest] with [FakeFileStorage].
+ * Integration checks of the production [FileStorage] against Robolectric's shadow ContentResolver: verifies the exact ContentValues
+ * handed to MediaStore. Repository logic itself is covered by [FileRepositoryTest] with [FakeFileStorage].
  */
 @RunWith(RobolectricTestRunner::class)
 class MediaStoreFileStorageTest {
@@ -84,11 +83,8 @@ class MediaStoreFileStorageTest {
 
     @Test
     fun `RELATIVE_PATH primary directory is the real directory name of Environment DOT DIRECTORY_DOWNLOADS`() {
-        // Robolectric's shadow ContentResolver never validates RELATIVE_PATH, so a
-        // wrong primary directory passes silently here and only fails on a real
-        // MediaProvider (issue #34: "Downloads" → 500 storage_unavailable).
-        // Tie the constants to Environment.DIRECTORY_DOWNLOADS ("Download") so
-        // a typo in either one fails this test instead of the device.
+        // Robolectric's shadow never validates RELATIVE_PATH — a wrong primary directory passes silently here and only fails on a
+        // real MediaProvider (#34: "Downloads" → 500). Tie the constants to DIRECTORY_DOWNLOADS so a typo fails this test, not the device.
         assertEquals("Download", Environment.DIRECTORY_DOWNLOADS)
         assertEquals("${Environment.DIRECTORY_DOWNLOADS}/flitio", DIRECTORY_RELATIVE_PATH)
         assertEquals("${Environment.DIRECTORY_DOWNLOADS}/flitio%", DIRECTORY_LIKE_PATTERN)

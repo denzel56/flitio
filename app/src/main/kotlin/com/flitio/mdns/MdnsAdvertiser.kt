@@ -15,32 +15,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.Executor
 
 /**
- * mDNS authority of the app (issue #14, spec FR-2): advertises the `.local`
- * address for as long as the server runs on Wi-Fi and owns the one
- * [Addresses] model that `GET /status`, the UI and the FGS notification read.
- *
- * Two mechanisms, both required (issue #14, variant B):
- * - **[NsdManager]** registers the DNS-SD service `flitio-<id>._http._tcp`
- *   (spec FR-2.1) and detects name conflicts (FR-2.4 → one
- *   [AppIdManager.resetId], never a re-registration loop);
- * - **[HostnameAdvertiser]** (the [MdnsResponder] in production) answers the
- *   A query for `flitio-<id>.local` — a *service* registration alone does
- *   not make the host name resolvable in a browser (see [HostnameAdvertiser]).
- *
- * The `.local` name is exposed in [addresses] (`localName`) only while that
- * A-record responder is up — that is exactly when a browser can open it
- * (FR-1.2 / issue #14 API requirements). Everything else degrades to
- * `IP:port` (FR-2.3) and never crashes: a refused registration, a failed
- * socket bind or a router blocking multicast are all non-blocking.
- *
- * Lifecycle: [start] when the server reaches `Running` and [stop] when it
- * stops (wired by [com.flitio.App] to `ServerLifecycle.status`); the
- * [WifiManager.MulticastLock] is acquired in [start] and **released in [stop]**
- * (issue #14 DoD), even for an idle-timer stop.
- *
- * Threading: [start]/[stop] arrive on the main thread (status listeners) and
- * the Wi-Fi events on the main thread (system callbacks); `NsdManager`
- * callbacks may come from a framework thread — every mutation is under [lock].
+ * mDNS authority of the app (issue #14, FR-2): [NsdManager] registers the DNS-SD service + detects conflicts (FR-2.4 → one id regeneration), [HostnameAdvertiser] answers the A record; `localName` only while it's up, else `IP:port`
+ * (FR-2.3). MulticastLock acquired in [start], released in [stop] (#14 DoD); mutations under [lock].
  */
 class MdnsAdvertiser(
     private val nsdManager: NsdManager,
@@ -80,15 +56,8 @@ class MdnsAdvertiser(
     private val _addresses = MutableStateFlow(Addresses(localName = null, ipv4 = "", port = idManager.serverPort))
 
     /**
-     * The single address model (issue #14): live, updated on every Wi-Fi/IP
-     * change, mDNS registration result and id regeneration. `localName` is
-     * null until the `.local` name actually resolves.
-     *
-     * While no server runs (`Idle`/`Error`) the port stays the saved one
-     * (issue #49 — the port a start would bind first); in that state
-     * `GET /status` is not served at all, and the UI keeps addresses hidden
-     * (FR-1.4), so no consumer can see a port nobody listens on. `start(port)`
-     * replaces it with the port the engine actually bound.
+     * The one address model (issue #14): `localName` only while it resolves;
+     * the port stays the saved one (#49) until `start(port)` passes the bound one.
      */
     val addresses: StateFlow<Addresses> = _addresses.asStateFlow()
 
@@ -96,8 +65,7 @@ class MdnsAdvertiser(
 
     /**
      * FR-2.4 / issue #14: true after the single forced id regeneration on a
-     * name conflict — the UI (#16) shows the warning from this flag; it resets
-     * on the next [start].
+     * name conflict — the UI (#16) shows the warning; resets on the next [start].
      */
     val nameConflict: StateFlow<Boolean> = _nameConflict.asStateFlow()
 
@@ -113,8 +81,7 @@ class MdnsAdvertiser(
 
     /**
      * Start advertising for a server that just reached `Running` on [port].
-     * Idempotent for the same port; a different port restarts the session
-     * (the id regeneration budget and the conflict flag reset with it).
+     * Idempotent for the same port; a different port restarts the session.
      */
     fun start(port: Int) {
         synchronized(lock) {
@@ -132,9 +99,8 @@ class MdnsAdvertiser(
     }
 
     /**
-     * Stop advertising: deregister mDNS, stop the A-record responder and
-     * **release the MulticastLock** — called on every server stop, explicit
-     * or idle-timer (issue #14 DoD). Idempotent.
+     * Stop advertising: deregister, stop the A responder and **release the
+     * MulticastLock** — every server stop, explicit or idle-timer (#14 DoD).
      */
     fun stop() {
         synchronized(lock) {
@@ -162,11 +128,8 @@ class MdnsAdvertiser(
     }
 
     /**
-     * The one decision function: what should be advertised *right now* (issue
-     * #14). Server off or no Wi-Fi → nothing (FR-2.2: loss ⇒ deregistration);
-     * otherwise ensure the A-record responder and the NsdManager registration
-     * match the current name and IP — a changed IP re-registers, an unchanged
-     * pair is a no-op (no re-registration loop).
+     * The one decision function: what to advertise *right now* (issue #14): server off / no Wi-Fi → nothing (FR-2.2); else keep the
+     * A responder and NsdManager in sync with name+IP — a changed IP re-registers, an unchanged pair is a no-op (no loop).
      */
     private fun reconcile() {
         val ip = wifiIp
@@ -292,13 +255,9 @@ class MdnsAdvertiser(
                     registrationListener = null
                     cancelAfterRegister = false
                     if (errorCode == NsdManager.FAILURE_ALREADY_ACTIVE && !conflictRetried && started) {
-                        // FR-2.4, second signal: "the operation failed because it
-                        // is already active" (value 3 on API 31+, verified against
-                        // android-31/android-37.2 jars) — a fresh listener means
-                        // the name/registration is taken. Exactly one id
-                        // regeneration per server session, then either it
-                        // registers or it fails into the IP fallback — never a
-                        // regeneration loop.
+                        // FR-2.4, second signal (value 3, API 31+): the name is
+                        // taken. Exactly one id regeneration per session, then
+                        // register or fall back to IP — never a loop.
                         conflictRetried = true
                         _nameConflict.value = true
                         Log.w(TAG, "service name conflict — regenerating the app id (FR-2.4)")
@@ -338,12 +297,7 @@ class MdnsAdvertiser(
         }
 
     /**
-     * Publishes the model every consumer reads; [localName] only when it
-     * resolves. The `lanIpv4()` fallback is deliberately gone (issue #79):
-     * on `NoWifi` it could hand back a mobile-network address the computer
-     * cannot reach — [WifiState.NoWifi] answers an empty `ipv4` and sets
-     * [Addresses.wifiOff], so the UI asks for Wi-Fi instead of showing a
-     * useless IP.
+     * Publishes the model every consumer reads; [localName] only when it resolves. No `lanIpv4()` fallback (#79): on `NoWifi` it could show an unreachable mobile address — [NoWifi] sets [Addresses.wifiOff].
      */
     private fun publishAddresses() {
         val wifiState = networkMonitor.wifiState.value

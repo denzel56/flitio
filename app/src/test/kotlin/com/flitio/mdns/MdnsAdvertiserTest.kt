@@ -28,12 +28,8 @@ import java.net.Inet4Address
 import java.net.InetAddress
 
 /**
- * Issue #14: `MdnsAdvertiser` drives NsdManager + the hostname responder +
- * the MulticastLock from the Wi-Fi state. The shadowed `NsdManager` confirms
- * registrations inline (direct callback executor), the shadowed
- * `ConnectivityManager` serves every address answer, Wi-Fi events are driven
- * on the registered callback (see NetworkMonitorTest for why), and a fake
- * [HostnameAdvertiser] stands in for the socket responder.
+ * Issue #14: `MdnsAdvertiser` drives NsdManager + the hostname responder + the MulticastLock from the Wi-Fi state. Shadows serve
+ * every answer (direct callback executor); a fake [HostnameAdvertiser] stands in for the socket responder.
  */
 @RunWith(RobolectricTestRunner::class)
 class MdnsAdvertiserTest {

@@ -11,31 +11,8 @@ import java.net.NetworkInterface
 import java.net.SocketTimeoutException
 
 /**
- * Minimal mDNS responder for the app's `.local` **host name** (issue #14,
- * variant B approved in the issue): `NsdManager.registerService` advertises a
- * DNS-SD *service* whose SRV target is the device's own host name, so it never
- * makes `flitio-<id>.local` resolvable — a browser asks for an **A record**,
- * and this responder answers that query on the LAN over raw UDP 5353.
- *
- * Scope (kept deliberately small, no third-party dependencies):
- * - answers `A`/`ANY` queries for the advertised name with the current IPv4
- *   (TTL 120 s, cache-flush — the record is unique to this device);
- * - sends one unsolicited announcement when the name/IP is set or changes;
- * - ignores everything else (other names, other record types, responses,
- *   malformed packets) and never throws out of the receive loop;
- * - **IPv4 only**: no `AAAA` answer is produced (the spec model is
- *   `Addresses.ipv4`), so on a dual-stack network a client that prefers AAAA
- *   may fail to resolve the name and fall back to `IP:port` (FR-2.3) —
- *   accepted for the spec's Wi-Fi/IPv4 LAN scope;
- * - does **not** probe for name conflicts itself: the id is random
- *   `[a-z0-9]{4}` and a collision is detected by [MdnsAdvertiser] — either
- *   NsdManager auto-renames the service or it fails with
- *   `FAILURE_ALREADY_ACTIVE` → one id regeneration (FR-2.4).
- *
- * Lifecycle: [advertise] starts (or updates) it, [stop] shuts it down; both
- * are idempotent and safe to call from the main thread. A bind/join failure is
- * non-blocking (issue #14): [isAdvertising] stays false, the `.local` name is
- * hidden from the UI and the `IP:port` fallback keeps working (FR-2.3).
+ * Minimal mDNS responder for the `.local` **host name** (issue #14, variant B): `NsdManager` never makes the name resolvable, so this answers A/ANY queries over raw UDP 5353 — IPv4 only, TTL 120 s, one announcement; everything else
+ * ignored (FR-2.3). Bind failure is non-blocking (`IP:port` fallback); conflict probing is [MdnsAdvertiser]'s job (FR-2.4).
  */
 class MdnsResponder(
     private val port: Int = MDNS_PORT,
@@ -124,9 +101,8 @@ class MdnsResponder(
     }
 
     /**
-     * Join `224.0.0.251` on the Wi-Fi interface when its address is known;
-     * the legacy single-argument overload (available on every supported API)
-     * is the fallback when the interface cannot be resolved yet.
+     * Join `224.0.0.251` on the Wi-Fi interface when known; the legacy
+     * single-argument overload is the fallback when it cannot be resolved yet.
      */
     private fun joinGroup(socket: MulticastSocket) {
         val group = InetAddress.getByName(MULTICAST_GROUP)
@@ -230,10 +206,8 @@ internal data class DnsQuestion(
 )
 
 /**
- * Parse the single question of a DNS *query* packet (internal top-level so the
- * wire format is unit-testable without sockets). Returns null for responses,
- * non-standard opcodes, multi-question packets, compression loops and any
- * truncation — the responder simply ignores those.
+ * Parse the single question of a DNS *query* packet (top-level so the wire format is unit-testable without sockets). Null for
+ * responses, non-standard opcodes, multi-question packets, compression loops and truncation.
  */
 internal fun parseDnsQuery(packet: ByteArray): DnsQuestion? {
     if (packet.size < 12) return null

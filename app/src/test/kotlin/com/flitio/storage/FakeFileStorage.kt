@@ -10,14 +10,8 @@ import java.io.InputStream
 import java.io.OutputStream
 
 /**
- * In-memory [FileStorage] for unit tests: no Robolectric shadow MediaStore involved.
- *
- * Rows use the same URI shape as production (content://media/external/downloads/<id>)
- * so [com.flitio.storage.FileRepository.getFileUri] works unchanged. Supports the
- * scenarios PR #21 review asked for:
- *  - [callLog] — ordered journal: "insert" → "write" → "markComplete" / "delete";
- *  - [deleteExternally] — simulates the user deleting the file in a file manager;
- *  - [contentOf] — verifies that a collision never overwrote the first upload.
+ * In-memory [FileStorage] for unit tests: no Robolectric shadow MediaStore. Rows use the same URI shape as production (`content://media/external/downloads/<id>`) so [FileRepository.getFileUri] works unchanged; PR #21 scenarios:
+ * [callLog] journal, [deleteExternally], [contentOf] (a collision never overwrote the first upload).
  */
 class FakeFileStorage : FileStorage {
     private class Entry(
@@ -39,10 +33,8 @@ class FakeFileStorage : FileStorage {
     var failQueries = false
 
     /**
-     * When set, every write into an opened output stream fails with it — lets the
-     * upload handler map a failed write (e.g. ENOSPC) without a real disk.
-     * Storage methods are synchronized: the parallel-upload test drives several
-     * streams through one repository at once.
+     * When set, every write into an opened output stream fails with it — lets the upload handler map a failed write (e.g. ENOSPC)
+     * without a real disk. Storage methods are synchronized: the parallel-upload test drives several streams at once.
      */
     @Volatile
     var writeException: IOException? = null

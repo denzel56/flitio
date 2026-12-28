@@ -21,19 +21,8 @@ import java.io.IOException
 import java.net.BindException
 
 /**
- * Ktor CIO engine (issue #3): routes and plugins only — it creates no storage
- * dependencies itself (issue #28 §3). Everything it needs is injected:
- * [repository] (the `FileStore` interface, implemented by `FileRepository`),
- * [staticContent], [addressSupplier] for `GET /status`, [portStore] for the
- * port choice (issue #49) and [tlsIdentity] for HTTPS (issue #45).
- * Implements [ServerControl] so [ServerLifecycle] drives it through the
- * interface.
- *
- * HTTPS (issue #45): CIO refuses `ConnectorType.HTTPS` outright, so the
- * public port is served by [TlsTerminator] — TLS terminated in front of the
- * engine — while Ktor listens on `127.0.0.1` an ephemeral port. [start]
- * binds both as one unit; every port-related failure still walks
- * [portCandidates] exactly as before.
+ * Ktor CIO engine (issue #3): routes/plugins only, everything injected;
+ * implements [ServerControl]; HTTPS (#45): [TlsTerminator] fronts the public port, Ktor on `127.0.0.1` ephemeral ([start] binds both).
  */
 class ServerEngine(
     private val repository: FileStore,
@@ -48,9 +37,8 @@ class ServerEngine(
     @Volatile private var terminator: TlsTerminator? = null
 
     /**
-     * The public port the terminator bound; the saved port (issue #49) until
-     * [start] resolves the actual one. Ktor's loopback port never surfaces —
-     * it is routing detail, not part of the address.
+     * The public port the terminator bound; the saved port (#49) until [start]
+     * resolves it. Ktor's loopback port never surfaces.
      */
     @Volatile private var boundPort: Int = portStore.serverPort
 
@@ -67,26 +55,16 @@ class ServerEngine(
         private set
 
     /**
-     * Epoch millis of the last *content* request (issue #41, variant C) —
-     * feeds the screen line «Last activity». Unlike [lastActivityAtMillis],
-     * a `GET /status` poll or a static page load never refreshes it.
+     * Epoch millis of the last *content* request (issue #41, variant C) — the
+     * «Last activity» line; a `/status` poll or static load never refreshes it.
      */
     @Volatile
     override var lastContentActivityAtMillis: Long = 0L
         private set
 
     /**
-     * Start the TLS terminator and the Ktor server behind it.
-     * Non-blocking, returns immediately.
-     *
-     * Issue #49 + #45: the port is not fixed — [start] walks
-     * [portCandidates] (the saved port first, then fresh randoms from the
-     * range, then the `BuildConfig.SERVER_PORT` fallback), binds the first
-     * free **public** port with the terminator, starts Ktor on `127.0.0.1`
-     * an ephemeral port and persists the public one via
-     * [ServerPortStore.saveServerPort] so the address stays stable across
-     * launches. Every candidate busy → [ServerStartException.PortInUse].
-     * Throws [ServerStartException] on any error.
+     * Start TLS terminator + Ktor behind it (non-blocking): walk [portCandidates], bind the first free public port, persist it (#49);
+     * all busy → [ServerStartException.PortInUse], any error → [ServerStartException].
      */
     override fun start() {
         synchronized(lock) {
@@ -167,10 +145,8 @@ class ServerEngine(
     }
 
     /**
-     * The ports to try, in order (issue #49, owner algorithm 2026-12-17):
-     * the saved port, then [PORT_BIND_ATTEMPTS] distinct random candidates
-     * from the range, then the `BuildConfig.SERVER_PORT` fallback (never
-     * tried twice). `internal` for [ServerEngineTest].
+     * The ports to try (issue #49): the saved port, then [PORT_BIND_ATTEMPTS]
+     * randoms from the range, then the `BuildConfig.SERVER_PORT` fallback.
      */
     internal fun portCandidates(): List<Int> {
         val candidates = mutableListOf(portStore.serverPort)
@@ -183,14 +159,8 @@ class ServerEngine(
     }
 
     /**
-     * The application module: plugins in strict order, then all routes.
-     * [port] is the candidate this engine instance is binding (issue #49):
-     * the request guard pins `Host` to it, not to a compile-time constant.
-     *
-     * Pipeline order matters (Ktor 3.x): the request guard (Host allowlist +
-     * port + Origin) and the activity counters live at the Plugins phase —
-     * before routing at Call — so a rejected request never reaches a handler and
-     * never refreshes either counter, while every accepted request does.
+     * The module: plugins in strict order, then routes. [port] is this instance's bound candidate (#49); guard + counters run at Plugins,
+     * before routing (Call), so a rejected request never reaches a handler.
      */
     private fun Application.flitioModule(port: Int) {
         installNoStore()
@@ -230,18 +200,8 @@ class ServerEngine(
     }
 
     /**
-     * The loopback port Ktor actually bound — it binds `port = 0`, so the
-     * resolved connector (issue #14: Ktor resolves connector specs after the
-     * bind, before `startupJob`) is the ephemeral port the OS chose.
-     *
-     * A missing or non-positive result is fatal, never a fallback: routing
-     * the terminator to the public port would make it dial itself. The await
-     * cannot stall the lifecycle thread in practice (see the KDoc above of
-     * the old reader): [start] only returns after the bind, and CIO
-     * completes the resolved connectors *before* `startupJob`; the timeout
-     * additionally bounds a hypothetical Ktor regression. Runs under
-     * `runBlocking` on the **lifecycle executor thread**, never the main one
-     * (review PR #31, итерация 2: no ANR).
+     * The loopback port Ktor bound (`port = 0` → resolved connector, #14); non-positive is fatal — the terminator would dial itself.
+     * Awaited under `runBlocking` on the lifecycle thread, never the main one (PR #31 iteration 2: no ANR).
      */
     private fun resolveBackendPort(started: EmbeddedServer<*, *>): Int {
         val port =
@@ -292,18 +252,16 @@ class ServerEngine(
         get() = boundPort
 
     /**
-     * Addresses advertised by `GET /status` (via [addressSupplier]) — the live
-     * [Addresses] model (issue #14): real LAN IPv4, and the `.local` name only
-     * while mDNS actually advertises it. Never the bind address `0.0.0.0`.
+     * Addresses advertised by `GET /status` via [addressSupplier] — live #14
+     * model; `.local` only while mDNS advertises, never `0.0.0.0`.
      */
     override val addresses: Addresses
         get() = addressSupplier()
 }
 
 /**
- * Upper bound for the port readout in [ServerEngine.resolveBackendPort]: the
- * await is immediate after a successful bind (see its KDoc), so this only
- * keeps a hypothetical Ktor regression from stalling the lifecycle thread.
+ * Upper bound for the port readout in [ServerEngine.resolveBackendPort] — the
+ * await is immediate after a bind; this only guards a Ktor regression.
  */
 private const val PORT_RESOLVE_TIMEOUT_MILLIS = 1_000L
 
@@ -311,17 +269,14 @@ private const val PORT_RESOLVE_TIMEOUT_MILLIS = 1_000L
 private const val LOOPBACK_HOST = "127.0.0.1"
 
 /**
- * Random range candidates tried after the saved port when it is busy
- * (issue #49, owner: «N раз, например 10»). The `BuildConfig.SERVER_PORT`
- * fallback is tried once more after these and is never persisted.
+ * Random range candidates tried after the saved port when busy (issue #49,
+ * owner: «N раз, например 10»); the fallback is tried once more, never persisted.
  */
 private const val PORT_BIND_ATTEMPTS = 10
 
 /**
- * `Cache-Control: no-store` on every response (spec #1): set at the start of the
- * send pipeline, skipping responses that already carry the header (the upload
- * handler sets it itself; [appendIfAbsent] keeps a single value). Top-level so
- * contract tests can install it without booting [ServerEngine].
+ * `Cache-Control: no-store` on every response (spec #1), skipping headers that
+ * already carry it (appendIfAbsent). Top-level for contract tests (no [ServerEngine] boot).
  */
 internal fun Application.installNoStore() {
     sendPipeline.intercept(ApplicationSendPipeline.Before) {
@@ -330,16 +285,8 @@ internal fun Application.installNoStore() {
 }
 
 /**
- * The two activity counters of issue #41 (variant C), installed at the Plugins
- * phase — *after* [installRequestGuard], so a rejected request counts as
- * nothing. Top-level so contract tests can install it without booting
- * [ServerEngine] (same reason as [installNoStore]).
- *
- * [onAnyRequest] runs for **every** accepted request: it feeds the idle-timer
- * and `GET /status` (FR-5.2 — a background tab polling must keep the server
- * awake). [onContentRequest] runs for transfer endpoints only ([isContentPath]):
- * it feeds the screen line «Last activity», which must not sit at 0–1 s just
- * because a tab polls.
+ * The two counters of issue #41 (variant C), after [installRequestGuard] — rejected requests count as nothing: [onAnyRequest] feeds the idle-timer
+ * (FR-5.2), [onContentRequest] (transfer routes only) feeds «Last activity».
  */
 internal fun Application.installActivityCounters(
     onAnyRequest: () -> Unit,
@@ -352,9 +299,8 @@ internal fun Application.installActivityCounters(
 }
 
 /**
- * The endpoints that count as *content* activity (issue #41, variant C): the
- * transfer routes of spec #1. `GET /status`, the root page and the static
- * assets are deliberately absent — they say nothing about a transfer.
+ * Endpoints that count as *content* activity (issue #41, variant C): the
+ * transfer routes; `/status`, the root page and assets deliberately don't.
  */
 internal fun isContentPath(path: String): Boolean =
     path == "/upload" || path == "/files" || path.startsWith("/files/")

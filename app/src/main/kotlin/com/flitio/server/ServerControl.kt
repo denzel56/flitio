@@ -25,17 +25,14 @@ interface StatusProvider {
 
 /**
  * Everything [ServerLifecycle] needs from a running server (issue #28 §2/§3):
- * the Ktor engine implements it, tests substitute a fake — no port binding and
- * no Ktor on the test classpath of the lifecycle itself.
+ * the engine implements it, tests substitute a fake — no Ktor on the test classpath.
  */
 interface ServerControl : StatusProvider {
     val isRunning: Boolean
 
     /**
-     * Epoch millis of the last *content* request (`/upload`, `/files`,
-     * `/files/{id}`) — the source of the screen line «Last activity»
-     * (issue #41, variant C). `GET /status` and the static page refresh
-     * only [StatusProvider.lastActivityAtMillis], never this counter.
+     * Epoch millis of the last *content* request (`/upload`, `/files`…) — the
+     * «Last activity» line (issue #41, variant C); `/status` polls never refresh it.
      */
     val lastContentActivityAtMillis: Long
 
@@ -50,9 +47,8 @@ interface ServerControl : StatusProvider {
 }
 
 /**
- * Start failures as codes, not messages (issue #28 §4 / issue #13): the type
- * itself is the machine-readable signal; the original cause stays for logs.
- * [ServerLifecycle] maps these to [ServerErrorCode].
+ * Start failures as codes, not messages (issue #28 §4 / #13): the type is the
+ * signal, the cause stays for logs; [ServerLifecycle] maps them to [ServerErrorCode].
  */
 sealed class ServerStartException(
     cause: Throwable? = null,

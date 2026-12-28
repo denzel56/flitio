@@ -13,10 +13,8 @@ import java.net.InetSocketAddress
 import java.net.SocketTimeoutException
 
 /**
- * Wire format of the A-record responder (issue #14, variant B) — the pure
- * [parseDnsQuery]/[buildAResponse] functions plus one end-to-end exchange over
- * a real socket (bound to an ephemeral port, queried unicast with the QU bit,
- * so no multicast route is needed for the assertion).
+ * Wire format of the A-record responder (issue #14, variant B) — the pure [parseDnsQuery]/[buildAResponse] functions plus one
+ * end-to-end exchange over a real socket (ephemeral port, unicast QU query — no multicast route needed).
  */
 class MdnsResponderTest {
     // ------------------------------------------------------------- wire format

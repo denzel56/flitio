@@ -10,28 +10,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * `GET /status` (spec #1, issue #11) — polling endpoint for the browser tab:
- *
- * ```
- * { "status":"running", "device":…, "port":…, "addresses":[…],
- *   "serverStartedAt":…, "lastActivityAt":…,
- *   "files":{"incoming":N,"outgoing":M}, "version":…,
- *   "maxFileSize":… }
- * ```
- *
- * `maxFileSize` (issue #42) is [FileStore.MAX_FILE_SIZE] — the per-file upload
- * limit in bytes; the page checks `file.size` against it *before* sending, so a
- * too-large file fails in the queue instead of after a full upload.
- *
- * Timestamps are epoch millis (issue default). The file counts come from the
- * injected [FileStore] (issue #28 §3), port/addresses/timestamps from the
- * injected [StatusProvider] (the running engine) — `addresses[]` is built from
- * the live [com.flitio.network.Addresses] model (issue #14): the `.local`
- * target only while mDNS advertises it, `IP:port` otherwise/always (FR-2.3),
- * never the bind address `0.0.0.0`.
- * `serverStartedAt`/`lastActivityAt` also feed the idle-timer of [ServerLifecycle].
- * `GET /status` counts as activity (FR-5.2) — the activity interceptor runs
- * before routing, so an open tab polling this endpoint keeps the server awake.
+ * `GET /status` (spec #1, issue #11) — polling endpoint for the browser tab: status, device, port, addresses[] (live #14 model, `.local` only while advertised), timestamps (epoch millis), file counts, `version`,
+ * `maxFileSize` (#42, checked before upload). Counts as activity (FR-5.2) — an open polling tab keeps the server awake.
  */
 fun Routing.statusHandler(
     repository: FileStore,

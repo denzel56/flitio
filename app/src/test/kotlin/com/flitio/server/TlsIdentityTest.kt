@@ -14,11 +14,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Issue #45: the reuse rule of [TlsIdentity] — a stored certificate is served
- * only while it still matches the current mDNS name, sits inside its validity
- * window (with the renewal margin) and cryptographically belongs to the key
- * that will sign the handshake. Each failure case forces a regeneration on
- * the device, so each is asserted here on plain JVM fixtures.
+ * Issue #45: the reuse rule of [TlsIdentity] — a stored certificate is served only while it matches the current mDNS name, sits
+ * inside its validity window (renewal margin) and belongs to the key that will sign the handshake — each failure is asserted on JVM.
  */
 class TlsIdentityTest {
     private val now = System.currentTimeMillis()

@@ -5,10 +5,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Contract of [isAllowedHost] (spec #1 FR-6.2, issue #11): `*.local`, `localhost`
- * and private/loopback addresses pass; anything else is rejected with 403.
- * [isAllowedOrigin] is the second stage of the same guard (PR #23 review):
- * the request must come from the authority `Host` names.
+ * Contract of [isAllowedHost] (spec #1 FR-6.2, issue #11): `*.local`, `localhost` and private/loopback addresses pass; anything
+ * else → 403. [isAllowedOrigin] is the second stage (PR #23): the request must come from the authority `Host` names.
  */
 class HostValidationTest {
     @Test

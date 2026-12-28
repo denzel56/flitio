@@ -11,14 +11,8 @@ import org.junit.Test
 private val TEST_ADDRESSES = Addresses(localName = "flitio-test.local", ipv4 = "192.168.1.10", port = 17321)
 
 /**
- * Issue #16: the StatusCard maps states and start failures to `strings.xml`
- * **by type** — `ServerStartException.PortInUse` already became
- * [ServerErrorCode.PORT_IN_USE] in #3, and the review of PR #20 forbids going
- * back to matching on an exception message.
- *
- * `Running` maps to `status_active` («Активен») since the #58 redesign — the
- * screen says what the mock says, while the FGS notification keeps
- * `server_started` (covered by `ServerServiceNotificationTest`).
+ * Issue #16: the StatusCard maps states and start failures to `strings.xml` **by type** — PR #20 forbids matching on an exception
+ * message. `Running` → `status_active` since #58 (the FGS notification keeps `server_started`, covered by `ServerServiceNotificationTest`).
  */
 class StatusMappingTest {
     @Test

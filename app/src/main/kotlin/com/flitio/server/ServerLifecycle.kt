@@ -19,46 +19,14 @@ import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 
 /**
- * Single owner of the HTTP server lifecycle (issue #28 §2, spec #1):
- * start/stop orchestration, the `StateFlow<ServerStatus>` state machine and the
- * idle-timer — everything `App` and `ServerService` used to split between
- * themselves. Both now only call [start]/[stop] and observe [status].
- *
- * Threading: every transition is enqueued on the single [executor] thread
- * (issue #12 review): `ServerService.onStartCommand` and `onDestroy` enqueue in
- * lifecycle order on the main thread, and FIFO execution keeps start and stop
- * in that order — a bare `stopping` flag would not close both interleavings
- * (a stale start could kill the *next* session's server) while the queue makes
- * them impossible by construction. The thread is created on first use and is a
- * daemon, so it never keeps a test JVM alive. Bind and Ktor's blocking shutdown
- * never run on the main thread (no ANR).
- *
- * Idle-timer (spec #1: 10 min): a scheduled check compares
- * [ServerControl.lastActivityAtMillis] — refreshed by the activity interceptor
- * for every accepted request, `GET /status` included — and stops the server
- * after [idleTimeoutMillis] of silence; the state goes `Running → Stopping →
- * Idle`, and [ServerService] drops its FGS on that transition. Activity after
- * the stop simply starts the server again (the activity's open flow).
- *
- * Reopen policy (issue #13): the server must come back when the user reopens
- * the app after an idle-stop, but stay down after an explicit Stop (the
- * notification button) until a *fresh* open of the activity. That distinction
- * lives here as [explicitlyStopped] — only [stop] of a *running* server sets it
- * (the idle-timer and the service teardown that follows an idle-stop never do),
- * [start] and [onFreshOpen] clear it — plus [shouldStartOnOpen], the single
- * decision `MainActivity.onStart` makes.
- *
- * Listeners are delivered on the **main thread** (posted through [mainHandler])
- * so a Service may call `stopForeground`/`stopSelf` from them directly.
+ * Single owner of the server lifecycle (issue #28 §2, spec #1): start/stop orchestration, the status machine and the idle-timer (10 min,
+ * `/status` counts, FR-5.2); FIFO on one [executor] thread, [explicitlyStopped] (#13) tells idle-stop from Stop; listeners on the main thread.
  */
 class ServerLifecycle(
     private val createControl: () -> ServerControl,
     /**
-     * The live address model (issue #14) — required, never optional: while the
-     * server is `Running`, every change (mDNS registration, Wi-Fi/IP change)
-     * re-emits `Running` with fresh [Addresses] so the UI and `GET /status`
-     * read the same truth — no stale start-time snapshot, no second source of
-     * addresses. Tests substitute their own flow.
+     * The live address model (issue #14): while `Running`, every change re-emits `Running` with fresh [Addresses] so the UI and `GET /status`
+     * read the same truth — no stale snapshot, no second source. Tests substitute their own flow.
      */
     private val addressSource: StateFlow<Addresses>,
     private val idleTimeoutMillis: Long = IDLE_TIMEOUT_MILLIS,
@@ -97,12 +65,8 @@ class ServerLifecycle(
     private var addressesJob: Job? = null
 
     /**
-     * True after an explicit stop (notification "Stop") of a *running* server,
-     * until the next [start] or [onFreshOpen] (issue #13). An idle-timer stop
-     * never sets it — that is what tells `MainActivity` apart "reopen after
-     * idle" (restart) from "reopen after Stop" (stay down). Written on
-     * [executor], read from the main thread — `@Volatile` makes the hand-off
-     * visible.
+     * True after an explicit Stop of a *running* server, until the next [start] or [onFreshOpen] (#13); an idle-timer stop never sets it.
+     * Written on [executor], read from the main thread — `@Volatile` makes the hand-off visible.
      */
     @Volatile
     var explicitlyStopped: Boolean = false
@@ -126,15 +90,8 @@ class ServerLifecycle(
     }
 
     /**
-     * Enqueue a stop — behind any pending start, so a "Stop" pressed right after
-     * launch always wins the race (issue #12 review, blocker 1). Idempotent, and
-     * Ktor's blocking shutdown runs on [executor], never on the main thread.
-     * If the process dies before the task runs, the kernel frees the port anyway.
-     *
-     * A stop of a *running* server marks [explicitlyStopped] (issue #13): the
-     * user asked for it, so reopening the app must not restart it. A stop that
-     * finds nothing to stop — e.g. the service teardown racing an already
-     * completed idle-stop — leaves the flag alone.
+     * Enqueue a stop behind any pending start — a "Stop" right after launch wins (issue #12 review, blocker 1); Ktor's shutdown runs on
+     * [executor], never the main thread. A stop of a *running* server marks [explicitlyStopped] (#13); a no-op stop leaves the flag alone.
      */
     fun stop() {
         executor.execute {
@@ -149,40 +106,30 @@ class ServerLifecycle(
     }
 
     /**
-     * A fresh open of `MainActivity` (`savedInstanceState == null`) clears an
-     * explicit stop (issue #13): the notification's Stop button holds the server
-     * down only until the user opens the app anew. Backgrounding and returning
-     * to the *same* activity instance does not call this, so an explicit stop
-     * survives it — see [shouldStartOnOpen].
+     * A fresh open of `MainActivity` (`savedInstanceState == null`) clears an explicit stop (#13): the Stop button holds the server down
+     * only until the app is opened anew; returning to the same instance does not call this — see [shouldStartOnOpen].
      */
     fun onFreshOpen() {
         explicitlyStopped = false
     }
 
     /**
-     * Epoch millis of the last accepted HTTP request, or `null` while no
-     * server runs — the idle-timer input (FR-5.2: `GET /status` counts) and
-     * the `/status` payload. Safe from any thread: [control] is `@Volatile` and only
-     * written on [executor]; the engine's counter is `@Volatile` too.
+     * Epoch millis of the last accepted request, `null` while no server — the idle-timer input (FR-5.2: `/status` counts) and the
+     * `/status` payload. Any thread: [control] and the engine counter are `@Volatile`.
      */
     val lastActivityAtMillis: Long?
         get() = control?.lastActivityAtMillis
 
     /**
-     * Epoch millis of the last *content* request (`/upload`, `/files`,
-     * `/files/{id}`), or `null` while no server runs — the source of the
-     * screen line «Last activity» (issue #41, variant C: a `GET /status`
+     * Epoch millis of the last *content* request, `null` while no server — the «Last activity» line (issue #41 variant C: a `/status`
      * poll does not refresh it). Same threading as [lastActivityAtMillis].
      */
     val lastContentActivityAtMillis: Long?
         get() = control?.lastContentActivityAtMillis
 
     /**
-     * The one decision behind `MainActivity.onStart` (issue #13): start the
-     * server when the activity (re)opens unless it is already running/starting
-     * or was stopped explicitly. `Stopping`/`Idle`/`Error` all answer *yes* —
-     * a start enqueued behind a stop wins by FIFO, and reopening after a failed
-     * bind retries it (the UI keeps offering "Retry" from `Error` on top).
+     * The one decision behind `MainActivity.onStart` (#13): start on (re)open unless already running/starting or stopped explicitly;
+     * `Stopping`/`Idle`/`Error` all answer *yes* — FIFO puts a start behind a stop, a failed bind retries on reopen.
      */
     fun shouldStartOnOpen(): Boolean {
         if (explicitlyStopped) return false
@@ -191,10 +138,7 @@ class ServerLifecycle(
     }
 
     /**
-     * Observe status transitions on the **main thread** (registered by
-     * [ServerService] to drop its FGS when the server stops by itself).
-     * State values are also readable via [status]; listeners here exist purely
-     * for thread affinity.
+     * Observe status transitions on the **main thread** ([ServerService] drops its FGS here); [status] is the plain readable channel.
      */
     fun addStatusListener(listener: (ServerStatus) -> Unit) {
         listeners.add(listener)
@@ -247,12 +191,8 @@ class ServerLifecycle(
     }
 
     /**
-     * Issue #14: while the server runs, mirror every change of [addressSource]
-     * into `Running.addresses` — the same value `GET /status` reads per request
-     * through the engine's supplier, so the two can never disagree. An
-     * identical value (the current state replayed on subscribe) is skipped;
-     * [stopOnLifecycleThread] cancels the job before the state leaves `Running`,
-     * so a stopped engine is never mirrored.
+     * Issue #14: mirror [addressSource] changes into `Running.addresses` — the same value `GET /status` reads, so they can never
+     * disagree. Identical values are skipped; the job is cancelled before the state leaves `Running`.
      */
     private fun watchAddresses() {
         addressesJob?.cancel()
@@ -267,10 +207,8 @@ class ServerLifecycle(
     }
 
     /**
-     * The idle-timer body (runs on [executor]): stop a Running server whose last
-     * accepted request is older than [idleTimeoutMillis]. A background tab
-     * polling `/status` keeps `lastActivityAtMillis` fresh, so an open tab never
-     * lets the server go idle (FR-5.2).
+     * The idle-timer body (on [executor]): stop a Running server idle longer than [idleTimeoutMillis]; a tab polling `/status` keeps
+     * `lastActivityAtMillis` fresh, so an open tab never goes idle (FR-5.2).
      */
     private fun checkIdle() {
         val current = control ?: return

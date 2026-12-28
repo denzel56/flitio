@@ -13,11 +13,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * Issue #15: the phone app and the browser page must render the same
- * palette. `styles.css` holds the hexes for the page, [FlitioColors] the
- * same hexes for Compose (spec #1, "Дизайн": "Одинаковая палитра в
- * Compose-теме и в styles.css"). This test fails when either side changes
- * without the other.
+ * Issue #15: the phone app and the browser page must render the same palette — `styles.css` holds the page hexes, [FlitioColors]
+ * the Compose ones (spec #1: «Одинаковая палитра в Compose-теме и в styles.css»). Fails when either side changes alone.
  */
 @RunWith(RobolectricTestRunner::class)
 class PaletteTest {
@@ -71,9 +68,8 @@ class PaletteTest {
     }
 
     /**
-     * Issue #48: `colors.xml` carries the accent for the notification
-     * `setColor` — a third copy of the hex that must not drift from the
-     * palette (`--accent` / [FlitioColors.Accent]).
+     * Issue #48: `colors.xml` carries the accent for the notification `setColor` — a third copy of the hex that must not drift
+     * from the palette (`--accent` / [FlitioColors.Accent]).
      */
     @Test
     fun `colors xml accent matches the compose palette`() {

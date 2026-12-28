@@ -5,10 +5,8 @@ import android.content.SharedPreferences
 import java.security.SecureRandom
 
 /**
- * The persisted server port behind issue #49 — what [com.flitio.server.ServerEngine]
- * needs to pick a free port without knowing about `SharedPreferences`:
- * the saved port to try first, a fresh range candidate for a busy-port
- * retry, and a place to persist the port that actually bound.
+ * The persisted server port behind issue #49 — what [ServerEngine] needs without `SharedPreferences`: saved port first, fresh range
+ * candidate for a busy-port retry, the bound port to persist.
  */
 interface ServerPortStore {
     /** The saved port — the first one a start tries (random in range on first access). */
@@ -51,13 +49,8 @@ class AppIdManager(
     }
 
     /**
-     * Ensures that an ID and a port are initialized in SharedPreferences.
-     * Thread-safe initialization using double-checked locking.
-     *
-     * Issue #49: a missing port (fresh install *or* an upgrade from a version
-     * without the key — owner decision 2026-12-18) is filled with a fresh
-     * random port from [PORT_MIN]..[PORT_MAX]; an existing port is never
-     * touched here, so the address stays stable across launches.
+     * Ensures an ID and a port exist (double-checked locking). A missing port (fresh install/upgrade, owner decision 2026-12-18) gets
+     * a fresh random one (#49); an existing port is never touched — the address stays stable across launches.
      */
     private fun ensureIdInitialized() {
         synchronized(lock) {
@@ -100,13 +93,8 @@ class AppIdManager(
     }
 
     /**
-     * Generates a new random ID and saves it to SharedPreferences.
-     * Thread-safe and atomic: generation and writing happen under same lock.
-     * Returns the new ID.
-     *
-     * Issue #49: the port is regenerated together with the ID (owner decision
-     * «менять при сбросе ID») — the address `flitio-<id>.local:<port>` changes
-     * as a whole, exactly as the «Сбросить ID» dialog promises.
+     * Generates a new ID and saves it (atomic under the lock); the port regenerates with it (#49, owner «менять при сбросе ID») —
+     * the address `flitio-<id>.local:<port>` changes as a whole, as the «Сбросить ID» dialog promises.
      */
     fun generateNewId(): String =
         synchronized(lock) {
@@ -138,8 +126,7 @@ class AppIdManager(
 
     /**
      * The next random port from [PORT_MIN]..[PORT_MAX] for a busy-port retry
-     * (issue #49). Not persisted — only the port that actually binds is saved
-     * via [saveServerPort].
+     * (issue #49). Not persisted — only the bound port is saved.
      */
     override fun nextCandidatePort(): Int = randomPort()
 

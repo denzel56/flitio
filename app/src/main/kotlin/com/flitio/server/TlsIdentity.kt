@@ -21,25 +21,8 @@ import java.util.TimeZone
 import javax.security.auth.x500.X500Principal
 
 /**
- * The device's TLS identity (issue #45, owner decision 2026-12-12): an EC
- * P-256 key in **AndroidKeyStore** (hardware-backed where available, never
- * extractable) plus a self-signed certificate with `CN = SAN =
- * flitio-<id>.local`, persisted next to it so the browser's one-time
- * «Перейти» acceptance survives app and phone restarts.
- *
- * Lifecycle: [keyManager] is called on every server start and reuses the pair
- * while it is *usable* — same host (an ID reset changes it), not expired,
- * bound to the stored key. Otherwise key and certificate are regenerated
- * together; the old browser exception then stops applying, which issue #45
- * declares expected.
- *
- * Regeneration is the only writer of [certificateFile]; the key itself is
- * never written anywhere — `SharedPreferences` and files stay key-free, as
- * the owner required.
- *
- * Test seam: the only Android-touching part is the keystore glue below —
- * certificate structure and the usability rules are plain JVM code with
- * their own tests.
+ * The device's TLS identity (issue #45, owner decision 2026-12-12): an EC P-256 key in **AndroidKeyStore** (never extractable) plus a self-signed certificate `CN = SAN = flitio-<id>.local`, so the browser's one-time «Перейти» survives restarts.
+ * [keyManager] reuses the pair while usable (same host, not expired, key bound); otherwise both regenerate — the old browser exception then stops applying (#45 declares that expected).
  */
 class TlsIdentity(
     private val certificateFile: File,
@@ -81,10 +64,8 @@ class TlsIdentity(
     }
 
     /**
-     * Create a fresh key pair and its certificate (issue #45): the key first,
-     * then a signature over the TBS certificate *with that key*, then the PEM
-     * on disk. Runs on the lifecycle thread — keystore generation is a
-     * binder call, tens of milliseconds, never the main thread.
+     * Create a fresh key pair and its certificate (issue #45): key first, then a TBS signature *with that key*, then the PEM on
+     * disk. Lifecycle thread — keystore generation is a binder call, never the main thread.
      */
     private fun regenerate(
         host: String,
@@ -99,11 +80,10 @@ class TlsIdentity(
                 generateKeyPair()
             }
 
-        // AndroidKeyStore's own Signature service lives in the
-        // AndroidKeyStoreBCWorkaround provider (AOSP AndroidKeyStoreProvider:
-        // crypto ops on keystore keys are deliberately not in the main
-        // provider) — a default getInstance("SHA256withECDSA") would pick
-        // Conscrypt, which cannot sign with a non-extractable key.
+        // AndroidKeyStore's Signature service lives in the
+        // AndroidKeyStoreBCWorkaround provider — a default
+        // getInstance("SHA256withECDSA") would pick Conscrypt, which cannot
+        // sign with a non-extractable key.
         val signer =
             Signature.getInstance(SIGNATURE_ALGORITHM, KEY_STORE_SIGNATURE_PROVIDER).apply {
                 initSign(keyPair.private)
@@ -129,13 +109,8 @@ class TlsIdentity(
     }
 
     /**
-     * KeyGenParameterSpec: `PURPOSE_SIGN` (the TLS handshake signs with it)
-     * and the digests the handshake and the certificate signature use.
-     *
-     * `DIGEST_NONE` is mandatory, not an optimization: Conscrypt hashes the
-     * handshake transcript itself and hands the keystore a raw digest to
-     * sign — without NONE the handshake fails with «Incompatible digest»
-     * (confirmed pattern from other Android TLS servers, issue #45 research).
+     * KeyGenParameterSpec: `PURPOSE_SIGN` + the handshake/cert digests. `DIGEST_NONE` is mandatory, not an optimization: Conscrypt
+     * hashes the handshake transcript itself and hands the keystore a raw digest — without NONE the handshake fails (issue #45 research).
      */
     private fun keyGenerationSpec(
         host: String,
@@ -210,12 +185,8 @@ class TlsIdentity(
 }
 
 /**
- * The reuse rule of [TlsIdentity], extracted as a pure predicate (issue #45):
- * same host as the current mDNS name, still inside its validity window with
- * a day of margin, and cryptographically bound to the stored public key —
- * a tampered or foreign file under the same name never passes.
- *
- * `internal` for [TlsIdentityTest]; no Android types involved.
+ * The reuse rule of [TlsIdentity], extracted as a pure predicate (issue #45): same host, inside the validity window (day of
+ * margin), bound to the stored public key and verifiable — a tampered or foreign file never passes. `internal` for [TlsIdentityTest].
  */
 internal fun isUsableCertificate(
     certificate: X509Certificate,

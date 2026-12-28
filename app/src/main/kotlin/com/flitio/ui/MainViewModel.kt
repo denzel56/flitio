@@ -33,26 +33,8 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
- * State of the single app screen (issue #16, spec #1 «UI приложения»).
- *
- * The ViewModel is the screen's only state holder and survives configuration
- * changes (issue #16: «Состояние — ViewModel + StateFlow, переживает поворот
- * экрана») — [MainActivity] never keeps screen state of its own.
- *
- * Sources, one per concern (no second copy of anything):
- * - server state → [ServerLifecycle.status] (`Idle / Starting / Running /
- *   Stopping / Error`), start/stop/retry through the same lifecycle;
- * - addresses → `ServerStatus.Running.addresses` (the live [com.flitio.network.Addresses]
- *   model of issue #14), so the card can never show a stale or stub address;
- * - files → [FileRepository] directly (no self-HTTP): the browser's uploads
- *   land in the same metadata store, so the list only needs a re-read;
- * - last activity → [ServerLifecycle.lastContentActivityAtMillis], re-read
- *   every five seconds by the ticker below.
- *
- * Threading: every disk read/write runs on [Dispatchers.IO] under [filesMutex]
- * (one refresh at a time — no interleaved list snapshots); the StateFlows are
- * updated from [viewModelScope], so Compose only ever sees values published on
- * the main dispatcher.
+ * State of the single app screen (issue #16, spec #1): the only state holder, survives rotation ([MainActivity] keeps none); one source per concern — server/addresses from [ServerLifecycle] (live #14 model), files from [FileRepository] (no self-HTTP), disk
+ * work on IO under [filesMutex], StateFlows from [viewModelScope] so Compose sees main-thread values.
  */
 class MainViewModel(
     private val context: Context,
@@ -71,30 +53,22 @@ class MainViewModel(
     private val _localNetworkGranted = MutableStateFlow<Boolean?>(null)
 
     /**
-     * `ACCESS_LOCAL_NETWORK` (issue #32): `null` until the user answers the
-     * first runtime request — or forever on Android 12–16, where the permission
-     * does not exist and no request is ever launched; `false` after a refusal,
-     * which is what the warning row of [com.flitio.MainActivity] shows.
-     * A grant is `true`.
+     * `ACCESS_LOCAL_NETWORK` (#32): `null` until the first runtime request is answered — or forever on Android 12–16, where the
+     * permission doesn't exist; `false` after a refusal (the warning row), `true` on grant.
      */
     val localNetworkGranted: StateFlow<Boolean?> = _localNetworkGranted.asStateFlow()
 
     /**
-     * Result of `MainActivity`'s `ACCESS_LOCAL_NETWORK` request (issue #32):
-     * the launcher callback is the only place that may turn `null` into a
-     * denial — [refreshLocalNetworkPermission] never does that, so the warning
-     * cannot flash while the system dialog is still open.
+     * Result of `MainActivity`'s `ACCESS_LOCAL_NETWORK` request (#32): the launcher callback is the only place that may turn `null`
+     * into a denial — [refreshLocalNetworkPermission] never does, so the warning can't flash while the dialog is open.
      */
     fun onLocalNetworkPermissionResult(granted: Boolean) {
         _localNetworkGranted.value = granted
     }
 
     /**
-     * Re-reads the permission from the system — called from `onResume`, so a
-     * grant made in Settings while the app was in the background clears the
-     * warning on the next return (issue #32). Below API 37 the permission does
-     * not exist: `checkSelfPermission` would answer DENIED, so the whole check
-     * is gated.
+     * Re-read the permission from the system — `onResume` (#32): a grant made in Settings clears the warning on return. Below API 37
+     * the permission doesn't exist (`checkSelfPermission` would answer DENIED), so the whole check is SDK-gated.
      */
     fun refreshLocalNetworkPermission() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.CINNAMON_BUN) return
@@ -108,20 +82,16 @@ class MainViewModel(
     private val _files = MutableStateFlow<List<FileMetadata>>(emptyList())
 
     /**
-     * Visible **incoming** files — the screen list of issue #40
-     * («Полученные»): a staged outgoing copy never appears here, it is only
-     * for the browser, whose `GET /files` is served by
-     * [com.flitio.server.FilesHandler] straight from [FileRepository].
+     * Visible **incoming** files — the screen list of #40 («Полученные»): a staged outgoing copy never appears here, it is only for
+     * the browser, whose `GET /files` is served by [FilesHandler] straight from [FileRepository].
      */
     val files: StateFlow<List<FileMetadata>> = _files.asStateFlow()
 
     private val _lastActivitySeconds = MutableStateFlow<Int?>(null)
 
     /**
-     * Seconds since the last *content* request (`/upload`, `/files`,
-     * `/files/{id}` — issue #41: `GET /status` polling does not count), or
-     * `null` while no server runs (the row is hidden then). Re-read every
-     * [LAST_ACTIVITY_TICK_MILLIS], so the line ticks without polling the server.
+     * Seconds since the last *content* request (#41: `/status` polling does not count), `null` while no server runs (row hidden).
+     * Re-read every [LAST_ACTIVITY_TICK_MILLIS], so the line ticks without polling the server.
      */
     val lastActivitySeconds: StateFlow<Int?> = _lastActivitySeconds.asStateFlow()
 
@@ -129,12 +99,8 @@ class MainViewModel(
     private val filesMutex = Mutex()
 
     /**
-     * The periodic list refresh, running only while the screen is visible
-     * (issue #16 review, blocker). The ViewModel outlives the screen — it
-     * survives rotation and backgrounding — so an unconditional loop here
-     * would keep querying `SharedPreferences` + `MediaStore` every 2 s with
-     * the app closed, which is exactly the battery cost issue #13 exists to
-     * avoid. Started/stopped from `ON_START`/`ON_STOP` by [MainScreen].
+     * The periodic list refresh, only while the screen is visible (#16 review, blocker): the ViewModel outlives the screen, so an
+     * unconditional loop would query prefs + MediaStore every 2 s with the app closed (the battery cost #13 avoids). See [startFileRefresh].
      */
     private var filesRefreshJob: Job? = null
 
@@ -158,9 +124,8 @@ class MainViewModel(
     }
 
     /**
-     * Begin the 2 s list refresh (screen `ON_START`). The first refresh runs
-     * immediately, so returning to the app never shows a stale list; the
-     * guard keeps repeated `ON_START` deliveries from stacking loops.
+     * Begin the 2 s list refresh (screen `ON_START`); the first refresh runs immediately so a return never shows a stale list, and
+     * the guard keeps repeated `ON_START` deliveries from stacking loops.
      */
     fun startFileRefresh() {
         if (filesRefreshJob?.isActive == true) return
@@ -184,31 +149,20 @@ class MainViewModel(
     fun stopServer() = lifecycle.stop()
 
     /**
-     * Block 2 of issue #58 — «Запустить»: a manual start. `ServerLifecycle.start`
-     * already clears `explicitlyStopped`, so the reopen gate of #43 keeps
-     * working unchanged. The FGS session is *not* this method's business —
-     * the button requests it alongside (issue #60): after an explicit Stop
-     * the service is gone, and only `startForegroundService()` brings the
-     * notification and the foreground protection back.
+     * «Запустить» (#58 block 2): a manual start; `ServerLifecycle.start` already clears `explicitlyStopped` (the #43 reopen gate keeps
+     * working). The FGS session is the button's business (#60) — after a Stop the service is gone, only `startForegroundService()` revives it.
      */
     fun startServer() = lifecycle.start()
 
     /**
-     * [ServerControlButton] «Повторить» — FR-1.4: a failed bind can be retried.
-     * Same pairing as [startServer] (issue #60): the screen re-requests the
-     * FGS session too — a retry after the service was torn down would
-     * otherwise restart the server without a session.
+     * «Повторить» — FR-1.4: a failed bind can be retried. Same FGS pairing as [startServer] (#60): a retry after the service was torn
+     * down would otherwise restart the server without a session.
      */
     fun retryStart() = lifecycle.start()
 
     /**
-     * FR-4.1/4.2: copy every picked document into `cacheDir/outgoing/` so the
-     * browser can fetch it — the SAF permission is not persisted (a grant can
-     * expire), the staged copy is what `GET /files/{id}` serves.
-     *
-     * A failure of one file (too large, unreadable) is logged and skipped: the
-     * MVP screen has no failure copy for the picker (spec #1 shows none), and
-     * one bad document must not block the rest of the selection.
+     * FR-4.1/4.2: copy every picked document into `cacheDir/outgoing/` — the SAF grant isn't persisted, the staged copy is what
+     * `GET /files/{id}` serves; a failing file is logged and skipped (no failure copy in the MVP, one bad pick must not block the rest).
      */
     fun addFiles(uris: List<Uri>) {
         if (uris.isEmpty()) return
@@ -230,9 +184,8 @@ class MainViewModel(
     }
 
     /**
-     * FR-3b.4/4.3: hide from the list only — [FileRepository.hideFile] never
-     * touches the bytes on disk (the invariant of spec #1: files belong to the
-     * user, flitio has no delete).
+     * FR-3b.4/4.3: hide from the list only — [FileRepository.hideFile] never touches the bytes on disk (spec #1 invariant: files
+     * belong to the user, flitio has no delete).
      */
     fun hide(file: FileMetadata) {
         viewModelScope.launch {
@@ -242,12 +195,8 @@ class MainViewModel(
     }
 
     /**
-     * `ACTION_VIEW` for [file], or `null` when there is nothing to open.
-     *
-     * Never a `file://` uri (FileUriExposedException, spec FR-3.4): an
-     * incoming file resolves through its MediaStore row, a staged copy through
-     * [FileProvider]. The result is wrapped in a chooser so a device without a
-     * viewer for the mime type gets a system message instead of a crash.
+     * `ACTION_VIEW` for [file] or `null` — never a `file://` uri (FileUriExposedException, FR-3.4): incoming resolves through its
+     * MediaStore row, a staged copy through [FileProvider]; wrapped in a chooser so a missing viewer is a system message, not a crash.
      */
     fun openFileIntent(file: FileMetadata): Intent? {
         val uri = fileUri(file) ?: return null
@@ -284,10 +233,8 @@ class MainViewModel(
         }
 
     /**
-     * The display name of a picked document (`OpenableColumns.DISPLAY_NAME`);
-     * a blank result falls back to the uri's last segment and finally to
-     * [FileNames]-style `unnamed_file` via the sanitizer inside
-     * [FileRepository.stageOutgoing] — the disk name is never built here.
+     * The display name of a picked document (`OpenableColumns.DISPLAY_NAME`); blank falls back to the uri's last segment and finally
+     * to `unnamed_file` inside [FileRepository.stageOutgoing] — the disk name is never built here.
      */
     private fun displayNameOf(uri: Uri): String {
         val fromColumn =
@@ -330,9 +277,8 @@ class MainViewModel(
         private const val FILES_REFRESH_INTERVAL_MILLIS = 2_000L
 
         /**
-         * The «Last activity» line updates every 5 s, not every second (issue
-         * #41): the row is coarse-grained by design, and a 1 s tick only
-         * re-renders text the user cannot read that fast.
+         * The «Last activity» line updates every 5 s, not every second (#41):
+         * the row is coarse-grained by design; a 1 s tick re-renders unreadable text.
          */
         private const val LAST_ACTIVITY_TICK_MILLIS = 5_000L
 

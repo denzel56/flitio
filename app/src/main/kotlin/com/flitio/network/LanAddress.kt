@@ -5,14 +5,8 @@ import java.net.InetAddress
 import java.net.NetworkInterface
 
 /**
- * Addresses of up, non-loopback interfaces — socket metadata only, no disk
- * or network I/O. Feeds `App.serverAddress` (the FGS notification text).
- * Enumeration failures answer null → the caller falls back to the `.local`
- * host name.
- *
- * Extracted from `App.kt` into `network/` (issue #28 §7) so the address logic
- * has a home of its own and its picker is unit-tested in
- * `PickLanAddressTest` next to it.
+ * Addresses of up, non-loopback interfaces — socket metadata only, no I/O. Feeds `App.serverAddress`; enumeration failure answers
+ * null → the caller falls back to the `.local` host name (extracted from `App.kt`, issue #28 §7).
  */
 internal fun lanIpv4(): String? =
     try {
@@ -27,11 +21,8 @@ internal fun lanIpv4(): String? =
     }
 
 /**
- * Picks the LAN address for `App.serverAddress` out of enumerated interface
- * addresses (spec FR-1.2): IPv4 only, loopback and link-local dropped,
- * site-local (10/8, 172.16/12, 192.168/16) preferred so a VPN/tunnel address
- * never wins over the Wi-Fi one; falls back to the first remaining IPv4.
- * Top-level `internal` so contract tests cover it directly (PR #26 review #6).
+ * Picks the LAN address (spec FR-1.2): IPv4 only, loopback/link-local dropped, site-local (10/8, 172.16/12, 192.168/16) preferred
+ * over VPN/tunnel, else the first remaining IPv4. Top-level `internal` for contract tests (PR #26 #6).
  */
 internal fun pickLanAddress(addresses: List<InetAddress>): String? {
     val ipv4 =

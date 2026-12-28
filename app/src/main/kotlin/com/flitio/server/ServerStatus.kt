@@ -3,10 +3,8 @@ package com.flitio.server
 import com.flitio.network.Addresses
 
 /**
- * State machine of the HTTP server (spec #1, issue #28 §2 — the type #13 asked
- * for): observable as a `StateFlow<ServerStatus>` from [ServerLifecycle], the
- * single owner of start/stop/idle. `Error.code` is an enum of machine codes —
- * never a string with text (spec #1 language policy).
+ * State machine of the HTTP server (spec #1, issue #28 §2, the type #13 asked for): `StateFlow<ServerStatus>` from [ServerLifecycle];
+ * `Error.code` is a machine-code enum — never a text string (spec #1 language policy).
  */
 sealed interface ServerStatus {
     /** No server running (initial state, and after stop / idle-timeout). */
@@ -16,10 +14,8 @@ sealed interface ServerStatus {
     data object Starting : ServerStatus
 
     /**
-     * Bound and answering: [port] and the advertised [addresses] for the UI.
-     * The snapshot is re-emitted while the server runs whenever the address
-     * source changes (issue #14: mDNS registration, Wi-Fi/IP changes) — the UI
-     * never reads a stale `.local` from this state.
+     * Bound and answering: [port] and the advertised [addresses] for the UI;
+     * re-emitted on every address change (#14) so the UI never reads a stale `.local`.
      */
     data class Running(
         val port: Int,

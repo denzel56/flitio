@@ -14,15 +14,8 @@ import io.ktor.server.response.respondText
 import org.json.JSONObject
 
 /**
- * The single place where an error becomes an HTTP answer (issue #28 §4): one
- * enum entry = one machine code + one status, so the mapping can no longer
- * drift between `UploadHandler`, `HostValidation`, `StaticHandler` and this
- * file. The body is always `{"error":"<code>"}` plus optional numeric data —
- * never a human message, never free text (spec #1 language policy). Unknown
- * codes are the client's problem: it falls back to generic text by code.
- *
- * `Cache-Control: no-store` is added globally by [installNoStore], so error
- * answers carry it without per-handler work.
+ * The single place where an error becomes an HTTP answer (issue #28 §4): one enum entry = one machine code + one status. Body is
+ * always `{"error":"<code>"}` + optional numbers, never free text (spec #1); `no-store` comes from [installNoStore].
  */
 internal enum class ApiError(
     val status: HttpStatusCode,
@@ -74,8 +67,7 @@ internal suspend fun ApplicationCall.respondJson(
 
 /**
  * `POST /upload` failure → spec #1 error table: the ONE mapping of
- * [FileErrorCode] to an [ApiError] with its numeric data (issue #28 §4 —
- * messages never leave the server, only the code and numbers do).
+ * [FileErrorCode] to an [ApiError] with its numeric data (issue #28 §4).
  */
 internal fun FileStoreException.toUploadError(
     maxFileSize: Long,
@@ -117,9 +109,8 @@ internal fun FileStoreException.toUploadError(
     }
 
 /**
- * Detect "no space left" without relying on a single source: the guard's own
- * exception, the errno on `ErrnoException`, and the libcore message as a last
- * resort (English, but errno is not propagated through MediaStore streams).
+ * Detect "no space left" without a single source: the guard's exception, the errno on `ErrnoException`, the libcore message last
+ * (errno isn't propagated through MediaStore streams).
  */
 private fun Throwable.hasNoSpaceCause(): Boolean {
     var current: Throwable? = this

@@ -14,38 +14,8 @@ import com.flitio.App
 import com.flitio.R
 
 /**
- * Foreground service hosting the HTTP server (issue #12, spec FR-5.1).
- *
- * The server must survive the activity being minimized or the screen locked —
- * otherwise the browser tab on the PC loses its connection on Android 12+.
- * The service posts a persistent notification ("flitio is running" + address
- * + a "Stop" action) and holds the FGS type `dataSync`.
- *
- * Since issue #28 §2 the service is *only* FGS bookkeeping: start/stop of the
- * server itself belongs to [ServerLifecycle], which [startHttpServer]/
- * [stopHttpServer] delegate to.
- *
- * Lifecycle:
- * - `MainActivity` starts it via `startForegroundService()` (FR-1.1), and the
- *   screen's «Запустить»/«Повторить» re-request the same session (issue #60);
- * - [onStartCommand] promotes to foreground immediately (the 5 s budget starts
- *   at `startForegroundService()`, so `startForeground()` comes first), then
- *   hands the server start to [startHttpServer] — a seam that only enqueues on
- *   `ServerLifecycle`'s thread, so nothing blocks the main thread;
- * - `ACTION_STOP` (notification button) leaves the foreground state and calls
- *   `stopSelf(startId)` — a newer start request wins over an older Stop;
- * - [onDestroy] unregisters the status listener and stops the server on **every
- *   in-process destroy path** (explicit Stop, system stop, task removal). It is
- *   *not* called when the process is killed: the kernel frees the port then,
- *   and `START_STICKY` restarts the service, which restarts the server;
- * - the idle-timer (§28): `ServerLifecycle` stops the server after 10 minutes
- *   without requests and delivers `Idle` to [onServerStatus] on the main
- *   thread, which drops the FGS — the notification never claims "running"
- *   over a stopped server;
- * - `START_STICKY`: the system restarts the service after the process is
- *   killed, so an open tab reconnects to a live server;
- * - `POST_NOTIFICATIONS` (API 33+) is requested by `MainActivity` but never
- *   blocks startup: on refusal the server runs, only the notification is hidden.
+ * Foreground service hosting the HTTP server (issue #12, FR-5.1): a persistent notification (address + "Stop", type `dataSync`) keeps the server alive while the activity is minimized; only FGS bookkeeping — start/stop delegates to [ServerLifecycle] (#28 §2).
+ * `startForeground()` first (5 s budget), `ACTION_STOP` → `stopSelf(startId)` (newer start wins), `onDestroy` stops the server (START_STICKY covers process death), idle-timer `Running → Idle` (#28) drops the FGS.
  */
 open class ServerService : Service() {
     /** Set once the lifecycle reports `Running`; gates the idle-stop reaction. */
@@ -68,11 +38,9 @@ open class ServerService : Service() {
         startId: Int,
     ): Int {
         if (intent?.action == ACTION_STOP) {
-            // Notification "Stop" button: drop the FGS and its notification now.
-            // stopSelf(startId) instead of stopSelf(): if a newer start request
-            // arrived (e.g. a recreated MainActivity), that request wins and the
-            // service stays alive — documented Service contract (review #3).
-            // START_NOT_STICKY so an explicit stop is never undone by a restart.
+            // Notification "Stop": drop the FGS now. stopSelf(startId) lets a
+            // newer start request win (review #3); START_NOT_STICKY so an
+            // explicit stop is never undone by a restart.
             stopForeground(Service.STOP_FOREGROUND_REMOVE)
             stopSelf(startId)
             return START_NOT_STICKY
@@ -102,27 +70,17 @@ open class ServerService : Service() {
     }
 
     /**
-     * Reaction to `ServerLifecycle` transitions, delivered on the main thread.
-     *
-     * Only one transition is the service's business: the server reaching
-     * `Idle` *after* it had been `Running` — an idle-timeout stop (issue #28 §2,
-     * spec #1) — must drop the FGS so the notification disappears with the
-     * server. The re-read of the current value guards the posted runnable
-     * against a re-start that was enqueued in the meantime: a newer
-     * `startForegroundService()` must win, exactly like the `stopSelf(startId)`
-     * contract above. Marked `internal` for [ServerServiceTest].
+     * Reaction to `ServerLifecycle` transitions, on the main thread. Only the `Idle` *after* `Running` case (idle-timeout, #28 §2)
+     * drops the FGS; the re-read guards against an enqueued re-start (newer start must win). `internal` for [ServerServiceTest].
      */
     internal fun onServerStatus(status: ServerStatus) {
         when {
             status is ServerStatus.Running -> {
                 sawRunning = true
-                // Issue #49: the notification was built in onStartCommand, before
-                // the engine bound its port — a busy saved port means the engine
-                // picked and persisted another one, so the address must be
-                // refreshed here or the notification would advertise a port
-                // nobody listens on. Re-posting the same id updates in place;
-                // App's listener (registered first) has already fed the bound
-                // port into the mDNS address model this reads.
+                // Issue #49: the notification was built before the engine bound
+                // its port — a busy saved port means another one was picked and
+                // persisted, so re-post with the refreshed address (App's listener
+                // already fed the bound port into the mDNS model this reads).
                 getSystemService(NotificationManager::class.java)
                     .notify(NOTIFICATION_ID, buildServerNotification(this, (application as App).serverAddress))
             }
@@ -140,9 +98,8 @@ open class ServerService : Service() {
         get() = (application as App).serverLifecycle
 
     /**
-     * Server lifecycle seams (issue #12 review): unit tests override these to
-     * observe start/stop without binding a real port. Production delegates to
-     * `App.serverLifecycle`, which enqueues on its single lifecycle thread.
+     * Server lifecycle seams (issue #12 review): tests override these to observe start/stop without binding a port; production
+     * enqueues on the single lifecycle thread.
      */
     protected open fun startHttpServer() {
         serverLifecycle.start()
@@ -164,9 +121,8 @@ private const val CHANNEL_ID = "flitio_server"
 private const val NOTIFICATION_ID = 1
 
 /**
- * Notification channel for the FGS notification (issue #12). Idempotent —
- * safe to call on every service creation. `IMPORTANCE_LOW`: the notification is
- * persistent and must not make a sound or heads-up on every start.
+ * Notification channel for the FGS notification (issue #12). Idempotent;
+ * `IMPORTANCE_LOW` — persistent, no sound or heads-up on every start.
  */
 internal fun createNotificationChannel(context: Context) {
     val channel =
@@ -182,15 +138,8 @@ internal fun createNotificationChannel(context: Context) {
 }
 
 /**
- * The persistent FGS notification (issue #12): title from `strings.xml`
- * (RU + EN), [address] as text, and the "Stop" action wired to
- * [ServerService.ACTION_STOP]. `setOngoing(true)` keeps it from being swiped
- * away — the only way out is the Stop button or stopping the app.
- *
- * The address is passed in (`App.serverAddress`) so this builder does no I/O
- * on the main thread (review #4). The tap action is the *launcher activity*
- * resolved by the package manager — the service never names an Activity class
- * itself (issue #28 §3: no `ServerService → MainActivity` import).
+ * The persistent FGS notification (issue #12): title from `strings.xml`, [address] as text, "Stop" action → [ServerService.ACTION_STOP], `setOngoing`. [address] is passed in so this builder does no I/O
+ * on the main thread (review #4); the tap action is the launcher activity resolved by the package manager — no ServerService → MainActivity import (#28 §3).
  */
 internal fun buildServerNotification(
     context: Context,

@@ -5,21 +5,8 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 
 /**
- * Fixed light [ColorScheme] assembled from [FlitioColors] (issue #15).
- *
- * - **Dynamic color (Material You) is off**: `dynamicLightColorScheme` would
- *   replace the palette with wallpaper-derived colors on Android 12+ and the
- *   app would stop matching the browser page (spec #1 fixes the hexes).
- * - **Light only**: the spec has no dark theme — there is no
- *   `darkColorScheme` and no `isSystemInDarkTheme()` switch.
- * - Every role carries a palette color, so no Material default (the purple
- *   `primary`, the pink `errorContainer`, …) can appear anywhere in the UI.
- * - No elevation tint is used in the design: spec #1 wants thin borders
- *   instead of shadows (the components of #16 outline surfaces with
- *   [FlitioColors.Border]).
- *
- * Internal (not private) so unit tests can assert the `contentColorFor`
- * invariants — see `ContentColorTest`.
+ * Fixed light [ColorScheme] from [FlitioColors] (#15): dynamic color (Material You) off and light-only — spec #1 fixes the hexes,
+ * has no dark theme, and every role carries a palette color so no Material default can leak in; internal for `ContentColorTest`.
  */
 internal val FlitioColorScheme =
     lightColorScheme(
@@ -54,11 +41,8 @@ internal val FlitioColorScheme =
         inverseOnSurface = FlitioColors.Surface,
         // Solid error keeps the error family unambiguous for contentColorFor
         // (found on the device, PR #33): with a *white* errorContainer,
-        // contentColorFor(#FFFFFF) matched errorContainer before surface and
-        // a plain `Surface { Text() }` rendered error-colored text. Red keys
-        // now always resolve to white content and white keys to dark content,
-        // whatever order the chain uses. The page puts error *text* on white
-        // surfaces via an explicit color, not via errorContainer.
+        // contentColorFor(#FFFFFF) matched errorContainer before surface, so
+        // a plain `Surface { Text() }` rendered error-colored text.
         error = FlitioColors.Error,
         onError = FlitioColors.Surface,
         errorContainer = FlitioColors.Error,
@@ -94,9 +78,7 @@ internal val FlitioColorScheme =
     )
 
 /**
- * The app-wide theme (issue #15): fixed light palette, the 28/20/15/13 type
- * scale and the 16–20 dp radii. `MainActivity` wraps the whole UI in it, so
- * every composable reads colors, text styles and shapes from the theme —
+ * The app-wide theme (#15): fixed light palette, 28/20/15/13 type scale, 16–20 dp radii; `MainActivity` wraps the whole UI in it, so
  * nothing is hardcoded in `@Composable`.
  */
 @Composable

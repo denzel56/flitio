@@ -9,9 +9,8 @@ import java.net.Inet6Address
 import java.net.InetAddress
 
 /**
- * [pickLanAddress] — the only non-trivial logic of `App.serverAddress` without
- * a test before PR #26 review (item 6): site-local preferred over public,
- * loopback/link-local/IPv6 dropped, empty input → null.
+ * [pickLanAddress] — the only non-trivial logic of `App.serverAddress` without a test before PR #26 review (item 6): site-local
+ * preferred over public, loopback/link-local/IPv6 dropped, empty input → null.
  */
 class PickLanAddressTest {
     private fun ipv4(host: String): InetAddress = InetAddress.getByName(host)

@@ -8,13 +8,7 @@ import java.io.File
 import java.io.InputStream
 
 /**
- * Facade over the file storage layer (issue #28 §4): the pre-split 705-line
- * class reduced to orchestration — mechanics live in [FileSaver] (save flows),
- * [MetadataStore] (records), [FileNames] (names), [MimeTypes], [StreamCopy];
- * the data types ([FileMetadata], [OpenedFile]) are top-level since PR #29
- * review so `server/` never imports this class.
- * Invariants (spec #1): files in `Download/flitio/` as `<id>__<sanitized-name>`;
- * `DELETE` only hides; the disk path never comes from a raw user name.
+ * Facade over the file storage layer (#28 §4): orchestration only — mechanics in [FileSaver], [MetadataStore], [FileNames] and friends; data types are top-level so `server/` never imports this class. Invariants (spec #1): * `<id>__<sanitized-name>` in `Download/flitio/`, `DELETE` only hides, the disk path never comes from a raw user name.
  */
 class FileRepository(
     private val context: Context,
@@ -83,9 +77,8 @@ class FileRepository(
         }
 
     /**
-     * Visible (not hidden) files: incoming rows deleted in a file manager drop
-     * out (FR-3b.5), outgoing ones when their cache copy is evicted; legacy dashed
-     * UUIDs drop because they can never be fetched (FILE_ID_PATTERN).
+     * Visible (not hidden) files: incoming rows deleted in a file manager drop out (FR-3b.5), outgoing when their cache copy is
+     * evicted; legacy dashed UUIDs drop — they can never be fetched (FILE_ID_PATTERN).
      */
     override fun getVisibleFiles(): List<FileMetadata> {
         synchronized(metadata.lock) {
@@ -144,8 +137,7 @@ class FileRepository(
 
     /**
      * Repository failure: a [FileErrorCode] plus the cause — no text of its own
-     * (issue #28 §4); [FileStoreException.code] feeds the single code → HTTP
-     * mapping in `server/ApiResponses.kt`.
+     * (#28 §4); the code feeds the single mapping in `server/ApiResponses.kt`.
      */
     sealed class FileSaveException(
         code: FileErrorCode,

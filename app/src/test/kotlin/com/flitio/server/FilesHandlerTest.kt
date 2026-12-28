@@ -35,13 +35,8 @@ import org.robolectric.RobolectricTestRunner
 import java.io.ByteArrayInputStream
 
 /**
- * Contract tests for issue #11 endpoints: `GET /files` (empty and populated),
- * `GET/HEAD /files/{id}` headers and body, `DELETE` hide semantics, id regex,
- * `403 forbidden_host` and `Cache-Control: no-store` on every answer.
- *
- * The test client sends no `Host` header by default and [installRequestGuard]
- * rejects a missing one, so plain requests go through the *Ok helpers that pin
- * `Host: localhost`; the Host/Origin-specific tests override it explicitly.
+ * Contract tests for issue #11 endpoints: `GET /files`, `GET/HEAD /files/{id}`, `DELETE` hide semantics, id regex, `403
+ * forbidden_host`, `no-store`. The client sends no `Host` by default — the *Ok helpers pin `Host: localhost`; specific tests override it.
  */
 @RunWith(RobolectricTestRunner::class)
 class FilesHandlerTest {

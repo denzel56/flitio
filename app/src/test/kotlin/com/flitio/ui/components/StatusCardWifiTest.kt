@@ -15,13 +15,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * Issue #79: while Wi-Fi is off the connection card must show **no address**
- * — even a plausible-looking one is unreachable from the computer (a mobile
- * carrier IP lives behind a NAT in another network) — and asks for Wi-Fi
- * instead. The flag travels `NetworkMonitor.wifiState` → `Addresses.wifiOff`
- * → `ServerStatus.Running`, so the card is driven here with both values of
- * that flag; the advertiser's half (empty `ipv4`, flag set on `NoWifi`) is
- * covered by `MdnsAdvertiserTest`.
+ * Issue #79: while Wi-Fi is off the card must show **no address** — even a plausible one is unreachable (a carrier IP sits behind
+ * a NAT) — and asks for Wi-Fi instead. The flag travels `wifiState` → `Addresses.wifiOff` → `Running`; advertiser's half: `MdnsAdvertiserTest`.
  */
 @RunWith(RobolectricTestRunner::class)
 class StatusCardWifiTest {

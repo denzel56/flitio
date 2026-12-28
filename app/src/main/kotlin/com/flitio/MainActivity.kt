@@ -65,9 +65,8 @@ class MainActivity : ComponentActivity() {
         get() = (application as App).serverLifecycle
 
     /**
-     * POST_NOTIFICATIONS (API 33+) is requested, never awaited: the FGS starts
-     * regardless (issue #12 — a refusal hides the notification but must not
-     * break file transfer).
+     * POST_NOTIFICATIONS (API 33+): requested, never awaited — a refusal hides
+     * the notification but must not break transfer (issue #12).
      */
     private val notificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -77,10 +76,8 @@ class MainActivity : ComponentActivity() {
         }
 
     /**
-     * ACCESS_LOCAL_NETWORK (issue #32) is requested the same way, never
-     * awaited: the server starts regardless and the refusal becomes an honest
-     * status on the screen (`MainViewModel.localNetworkGranted` → the warning
-     * row), not a crash and not a silent dead address.
+     * ACCESS_LOCAL_NETWORK (issue #32): requested, never awaited — a refusal
+     * becomes the honest warning row, not a crash or a dead address.
      */
     private val localNetworkPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -91,10 +88,8 @@ class MainActivity : ComponentActivity() {
         }
 
     /**
-     * The screen's ViewModel — the same instance [MainScreen] composes with
-     * (one `ViewModelStore`, one factory). The activity holds it only to feed
-     * the ACCESS_LOCAL_NETWORK result into it (issue #32): no screen state of
-     * its own, rotation-safe by construction.
+     * The screen's ViewModel — same instance [MainScreen] uses; held only to
+     * feed the ACCESS_LOCAL_NETWORK result into it (issue #32).
      */
     private val mainViewModel: MainViewModel
         get() =
@@ -103,27 +98,18 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // issue #48: edge-to-edge + explicitly dark system-bar icons. The bars
-        // are transparent (Theme.Flitio), so their icons sit on the app's light
-        // background — the auto appearance would follow the system uiMode and
-        // paint white icons over it under a system dark theme. The app is
-        // light-only (spec #1), so the appearance is forced, not detected.
-        // WindowCompat.enableEdgeToEdge (androidx.core 1.17+, resolved 1.18)
-        // replaces the SystemBarStyle overload deprecated in activity 1.14.
+        // issue #48: edge-to-edge + dark system-bar icons: bars are transparent,
+        // and the app is light-only (spec #1), so the appearance is forced, not
+        // auto-detected from the system uiMode.
         WindowCompat.enableEdgeToEdge(window)
         WindowCompat.getInsetsController(window, window.decorView).apply {
             isAppearanceLightStatusBars = true
             isAppearanceLightNavigationBars = true
         }
-        // The start itself lives in onStart() (issue #13): it runs after every
-        // onCreate, so one place covers the first open, a reopen after the
-        // idle-timer stopped the server (the activity usually survives in the
-        // background, so onCreate never fires again), and a restore after
-        // process death. What belongs here is the fresh-open signal: a new
-        // instance (savedInstanceState == null) clears an explicit Stop — the
-        // notification button holds the server down only until the app is
-        // opened anew. Recreation (rotation) skips it: the service survives
-        // config changes and an explicit stop must survive them too.
+        // Start lives in onStart() (issue #13); here only the fresh-open signal:
+        // a new instance clears an explicit Stop — the notification button holds
+        // the server down until the app is opened anew. Rotation skips it: an
+        // explicit stop must survive config changes.
         if (savedInstanceState == null) {
             serverLifecycle.onFreshOpen()
         }
@@ -136,13 +122,10 @@ class MainActivity : ComponentActivity() {
         ) {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
-        // ACCESS_LOCAL_NETWORK exists only from API 37 (issue #32): on Android
-        // 12–16 the permission is unknown — checkSelfPermission would answer
-        // DENIED and launch() would ask for nothing, so the request is gated
-        // by the SDK version exactly like POST_NOTIFICATIONS above.
-        // `localNetworkGranted == null` = the user has not answered yet in
-        // this process: a reopen after a refusal must not pop the dialog again
-        // (the system would auto-deny it anyway — REASON_AUTO_DENIED).
+        // ACCESS_LOCAL_NETWORK exists only from API 37 (issue #32) — gated by the
+        // SDK version like POST_NOTIFICATIONS above. `null` = no answer yet: a
+        // reopen after a refusal must not re-prompt (the system auto-denies it
+        // anyway — REASON_AUTO_DENIED).
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN &&
             mainViewModel.localNetworkGranted.value == null
         ) {
@@ -175,16 +158,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        // FR-1.1 / issue #13: opening the activity starts the server without a
-        // button — via ServerService (issue #12) so it survives minimizing.
-        // shouldStartOnOpen() answers no only when the server already runs or
-        // the user stopped it explicitly; an idle-stop therefore restarts on
-        // reopen (≤ 2 s budget — startForegroundService runs while the app is
-        // foreground, which Android 12+ allows), while an explicit Stop holds
-        // until a fresh open clears it in onCreate above. Gated on
-        // savedInstanceState != null? No — onStart also runs right after a fresh
-        // onCreate; the gate is idempotent (Running/Starting → no-op) and FIFO
-        // on the lifecycle thread makes a repeated request harmless.
+        // FR-1.1 / issue #13: opening the activity starts the server (via
+        // ServerService, issue #12). shouldStartOnOpen() = no only when already
+        // running or explicitly stopped: an idle-stop restarts on reopen, an
+        // explicit Stop holds until a fresh open clears it in onCreate.
         if (serverLifecycle.shouldStartOnOpen()) {
             ContextCompat.startForegroundService(this, ServerService.startIntent(this))
         }
@@ -196,18 +173,8 @@ class MainActivity : ComponentActivity() {
 }
 
 /**
- * The single screen of the app (spec #1 «UI приложения», issue #16): status,
- * address, the honest network warning, the picker, the file list and the
- * last-activity line — in the order the spec mock lists them.
- *
- * All state lives in [MainViewModel] (StateFlow) and is collected here, so a
- * rotation re-creates this composable with the same ViewModel and nothing on
- * screen resets (issue #16 criterion «Поворот экрана не сбрасывает состояние»).
- *
- * [lifecycle] gates the periodic file-list refresh: `ON_START` starts it,
- * `ON_STOP` stops it — the ViewModel outlives the screen, so without the gate
- * the 2 s loop would keep hitting `SharedPreferences` + `MediaStore` in the
- * background (review of PR #35, blocker; the battery goal of issue #13).
+ * The single screen (spec #1 «UI приложения», issue #16): state lives in [MainViewModel], so a rotation resets nothing; [lifecycle]
+ * gates the 2 s file-list refresh (`ON_START`/`ON_STOP`) — else it runs in the background (PR #35 blocker, issue #13 battery).
  */
 @Composable
 fun MainScreen(
@@ -258,10 +225,8 @@ fun MainScreen(
     ) {
         LazyColumn(
             // issue #48: edge-to-edge lets the list draw behind the transparent
-            // bars, so the safe-drawing insets keep the content out of them
-            // (criterion «контент не уезжает под системные бары»). The
-            // background Surface still paints behind the bars — only content
-            // is inset.
+            // bars — safe-drawing insets keep content out of them; only content
+            // is inset, the background Surface still paints behind the bars.
             modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
             contentPadding = PaddingValues(start = 16.dp, top = 20.dp, end = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -272,14 +237,10 @@ fun MainScreen(
                 StatusCard(
                     status = status,
                     onResetId = viewModel::resetAppId,
-                    // issue #60: a manual start/retry must also (re)create the
-                    // FGS session — after «Остановить» (or an idle-timer stop)
-                    // the service is destroyed, and `lifecycle.start()` alone
-                    // would run the server with no notification and no
-                    // foreground protection. Same call as `MainActivity.onStart()`;
-                    // with a live service it is idempotent (`onStartCommand` →
-                    // `startForeground` → the guarded `lifecycle.start()`), so
-                    // the two calls may overlap.
+                    // issue #60: a manual start/retry must also (re)create the FGS
+                    // session — after a stop the service is destroyed, and
+                    // `lifecycle.start()` alone would run unnotified; the call is
+                    // idempotent with a live service, so the two may overlap.
                     onStart = {
                         ContextCompat.startForegroundService(context, ServerService.startIntent(context))
                         viewModel.startServer()
@@ -346,33 +307,22 @@ fun MainScreen(
 }
 
 /**
- * FR-6.3 — the honest warning, always visible (`.warning` of the page).
- *
- * Block 3 of issue #58: no longer a bare centred `Text` but a plate —
- * `surfaceContainerHigh` (#F2F2F4, the page's `--surface-2`), 16 dp corners,
- * the `i` icon on the left and the grey text beside it. #58 answer 1 keeps the
- * plate **grey**: the mock drew it sero-blue, but no such hex exists in the
- * spec palette and adding one was declined. `#6E6E73` on `#F2F2F4` is a 4.6:1
- * contrast — readable.
+ * FR-6.3 — the honest warning, always visible (#58 block 3): grey plate (`surfaceContainerHigh` #F2F2F4), 16 dp, `i` icon —
+ * #58 answer 1 keeps it grey (no such hex in the palette); `#6E6E73` on it is 4.6:1 contrast.
  */
 @Composable
 private fun NetworkWarning() = InfoPlate(Icons.Rounded.Info, R.string.network_warning)
 
 /**
- * Issue #45 — the honest note about the self-signed certificate, shown while
- * the server runs: the PC browser *will* warn on the first open, and this
- * plate names the two clicks that get past it (owner's wording, #45).
- * Same grey plate as [NetworkWarning]; the `Lock` icon carries «TLS» without
- * adding a colour the palette does not have.
+ * Issue #45 — the self-signed-certificate note shown while the server runs:
+ * the two clicks past the browser warning (owner's wording), grey plate as [NetworkWarning].
  */
 @Composable
 private fun TlsCertWarning() = InfoPlate(Icons.Rounded.Lock, R.string.tls_cert_warning)
 
 /**
- * The shared grey plate behind [NetworkWarning] and [TlsCertWarning]:
- * `surfaceContainerHigh` (#F2F2F4, the page's `--surface-2`), 16 dp corners,
- * icon on the left, grey text beside it — see [NetworkWarning]'s history for
- * why the plate stays grey (#58 answer 1; `#6E6E73` on `#F2F2F4` is 4.6:1).
+ * Shared grey plate behind [NetworkWarning] and [TlsCertWarning]:
+ * `surfaceContainerHigh` (#F2F2F4), 16 dp, icon + grey text (#58 answer 1).
  */
 @Composable
 private fun InfoPlate(
@@ -421,11 +371,8 @@ private fun NameConflictWarning() {
 }
 
 /**
- * Issue #32 — the honest status after a refused `ACCESS_LOCAL_NETWORK`
- * (Android 17+): incoming connections from the computer are blocked by the
- * system, so the screen says it and offers the way out. The way out is the
- * app's settings page, not a second request: after a refusal the system
- * denies repeated prompts automatically.
+ * Issue #32 — honest status after a refused `ACCESS_LOCAL_NETWORK`: the system
+ * blocks incoming PC connections; the way out is Settings (re-prompt auto-denied).
  */
 @Composable
 private fun LocalNetworkPermissionWarning() {

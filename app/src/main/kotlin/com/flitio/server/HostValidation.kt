@@ -18,9 +18,8 @@ private class Authority(
 )
 
 /**
- * Split a `Host` or an `Origin` authority into host and port. Returns null for
- * a missing, empty or malformed value: several colons without brackets (bare
- * IPv6), a non-numeric port, an unclosed `[`, userinfo or path junk.
+ * Split a `Host`/`Origin` authority into host and port; null for missing,
+ * empty or malformed values (bare IPv6, bad port, unclosed `[`, junk).
  */
 private fun parseAuthority(header: String?): Authority? {
     if (header == null) return null
@@ -86,11 +85,8 @@ internal fun isAllowedHost(hostHeader: String?): Boolean {
 }
 
 /**
- * Stage 2 of [installRequestGuard]: the request must come from the same
- * authority the server is addressed by (spec #1 R4 — the actual DNS-rebinding
- * vector; see the class KDoc). A missing/empty `Origin` is allowed (non-browser
- * clients and top-level GET navigations do not send one); anything else must
- * parse as `http(s)://<host>` with the same host and port as `Host`.
+ * Stage 2 of [installRequestGuard]: same authority as `Host` (spec #1 R4).
+ * Missing/empty `Origin` allowed (curl, top-level GET); else host+port must match.
  */
 internal fun isAllowedOrigin(
     origin: String?,
@@ -109,13 +105,8 @@ internal fun isAllowedOrigin(
 }
 
 /**
- * Third stage of [installRequestGuard]: the port in `Host` must be the port the
- * server actually listens on (issue #49: the engine passes the port it bound;
- * the [BuildConfig.SERVER_PORT] default is only for contract tests and the
- * fallback, absent → 80 per RFC 7230). Without this a `Host: 192.168.1.42:9999`
- * + `Origin: http://192.168.1.42:9999` pair would agree with each other and
- * pass the origin check (PR #23 iteration-2 review, item 2). Out-of-range or
- * junk ports (`0`, `70000`, `abc`) never match either.
+ * Stage 3: the `Host` port must be the port the server bound (issue #49) — else a `Host`/`Origin` pair on a foreign port passes
+ * stages 1+3 (PR #23 iteration-2, item 2). Junk ports (`0`, `70000`, `abc`) never match.
  */
 internal fun isExpectedPort(
     hostHeader: String?,
@@ -164,38 +155,8 @@ private fun isPrivateIpv6(host: String): Boolean {
 }
 
 /**
- * Request guard for spec #1 FR-6.2 / R4 (issue #11, PR #23 review) — three
- * checks, all run at the [ApplicationCallPipeline.Plugins] phase, strictly
- * before routing (Call phase), so a rejected request never reaches a handler:
- *
- *  1. **`Host` allowlist** (FR-6.2): only hosts a LAN browser legitimately uses:
- *     `*.local` (the mDNS name), `localhost` / `*.localhost`, private and
- *     loopback IPv4 (`10/8`, `127/8`, `172.16/12`, `192.168/16`), private /
- *     loopback / link-local IPv6 (`::1`, `fc00::/7`, `fe80::/10`).
- *     Anything else — including a missing or malformed `Host` — gets
- *     `403 forbidden_host` (spec #1 error table).
- *
- *  2. **Port match** ([isExpectedPort]): `Host` must name the port the server
- *     listens on — the one [com.flitio.server.ServerEngine] actually bound
- *     (issue #49), so a `Host`/`Origin` pair agreeing on a foreign port cannot
- *     slip through stage 1 + 3. `403 forbidden_host`.
- *
- *  3. **Cross-origin check** (R4): `Host` alone does not stop DNS-rebinding —
- *     an internet page can `fetch()` the LAN address directly, where `Host`
- *     is a perfectly legal private IP. A request whose `Origin` names a
- *     different authority than `Host` is rejected with `403 forbidden_origin`,
- *     and a non-GET/HEAD marked `Sec-Fetch-Site: cross-site` is rejected too
- *     (belt and braces for `POST /upload` / `DELETE`, which a page can fire
- *     without a CORS preflight). No `Origin` → allowed: `curl`, `adb` smoke
- *     tests and top-level GET navigations (the saved-tab flow) send none.
- *
- * On rejection the pipeline is [io.ktor.util.pipeline.PipelineContext.finish]ed
- * after the `403` answer, exactly like Ktor's own `verifyHostHeader`. Rejected
- * requests do not refresh the activity counter registered after this
- * interceptor (see [ServerEngine]).
- *
- * [port] defaults to `BuildConfig.SERVER_PORT` only for contract tests that
- * pin `Host: …:17321`; the engine passes the port it actually bound (#49).
+ * Request guard for spec #1 FR-6.2 / R4 (issue #11, PR #23 review): [isAllowedHost] + [isExpectedPort] + [isAllowedOrigin] at the
+ * Plugins phase, before routing; rejected → `finish()` after the 403, counters untouched. [port] defaults to `BuildConfig.SERVER_PORT` for contract tests.
  */
 internal fun Application.installRequestGuard(port: Int = BuildConfig.SERVER_PORT) {
     intercept(ApplicationCallPipeline.Plugins) {

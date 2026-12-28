@@ -18,57 +18,37 @@ import androidx.compose.ui.unit.dp
 import com.flitio.ui.theme.FlitioColors
 
 /**
- * Button fills of spec #1 («Дизайн»): `.btn` of `styles.css`, plus the **soft
- * family** (issues #61/#77) — a pale hue fill, a hue-tinted 1 dp border and a
- * readable label, the phone twin of a flat pastel pill.
- *
- * Blue went to the app's main action — «Добавить файл с телефона» (issue #63,
- * soft by #77, which also removed the copy-address button the spec had paired
- * with it) — so unlisted buttons are [FlitioButtonStyle.Neutral] and warnings
- * keep it too.
+ * Button fills of spec #1 («Дизайн»): `.btn` of `styles.css`, plus the **soft family** (#61/#77) — pale hue fill, hue-tinted 1 dp
+ * border, readable label. Blue is the main action «Добавить файл с телефона» (#63/#77); unlisted buttons are [Neutral].
  */
 internal enum class FlitioButtonStyle {
     /** White fill, grey `--border`, dark label — the outlined `.btn`. */
     Neutral,
     /**
-     * Pale red of a destructive action (issue #61: the «Сбросить» confirm and
-     * «Остановить»): `--error-soft` fill, `--error` label, error-tinted border.
-     * Deliberately *not* `errorContainer` — that slot is solid `Error` with
-     * white content (PR #33, `contentColorFor` invariant).
+     * Pale red of a destructive action (#61: «Сбросить» confirm, «Остановить»): `--error-soft` fill, `--error` label — not
+     * `errorContainer`, that slot is solid `Error` with white content (PR #33).
      */
     DangerSoft,
     /**
-     * Pale grey (issue #77): `--surface-2` fill, `--muted` label, a muted
-     * tinted border — the «Сбросить ID» pill and the dialog's «Отмена», the
-     * neutral sibling of [DangerSoft].
+     * Pale grey (#77): `--surface-2` fill, `--muted` label — the «Сбросить ID»
+     * pill and the dialog's «Отмена», the neutral sibling of [DangerSoft].
      */
     NeutralSoft,
     /**
-     * Pale blue (issue #77): `--accent-soft` fill, `--accent` label and border
-     * — «Добавить файл с телефона», the main action in soft form. The label is
-     * ~2.5:1 on the fill, the same band as the owner-approved ~2.9:1 of
-     * [DangerSoft].
+     * Pale blue (#77): `--accent-soft` fill, `--accent` label — «Добавить файл
+     * с телефона», the main action in soft form (~2.5:1, same band as [DangerSoft]).
      */
     AccentSoft,
     /**
-     * Pale green (issue #77): `--progress-soft` fill and a **new dark green**
-     * `StartText` label — «Запустить»/«Повторить». Not `--progress`: green on
-     * this fill is ~1.8:1 (the owner's #58 rejection applied to the card
-     * text), not `--text` either — the owner asked for the label green (#77).
-     * `StartText` = `--progress` with its hue kept and lightness lowered to
-     * ~3.4:1, the same band as the red/blue labels of this family.
+     * Pale green (#77): `--progress-soft` fill and a **new dark green** `StartText` label — «Запустить»/«Повторить». Not `--progress`
+     * (~1.8:1) nor `--text` — the owner asked for a green label (#77); `StartText` keeps the hue, lightness lowered to ~3.4:1.
      */
     ProgressSoft,
 }
 
 /**
- * The one button of the screen (issue #16): 16 dp radius, 1 px border instead
- * of a shadow, 15 sp label — the phone twin of `.btn`. Disabled colors stay
- * Material's defaults (no palette value is invented for them).
- *
- * [icon] (issue #58) is a leading Material icon from the Compose BOM; it is
- * **decorative** — every call site pairs it with a text label, so it carries
- * no `contentDescription` and TalkBack reads the label only.
+ * The one button of the screen (#16): 16 dp radius, 1 px border instead of a shadow, 15 sp label — the phone twin of `.btn`;
+ * disabled colors stay Material's defaults; [icon] (#58) is decorative — every call site pairs it with a label, TalkBack reads the label.
  */
 @Composable
 internal fun FlitioButton(
@@ -140,12 +120,10 @@ internal fun FlitioButton(
                     else -> MaterialTheme.colorScheme.outline
                 },
             ),
-        // 12 dp, not the page's `.btn` 18: block 1 of issue #58 puts two icon
-        // pills side by side on a 361 dp screen. Measured on the device — a
-        // shared button is 139 dp and a label needs ~85 dp of it, so at 18 dp
-        // a long label broke mid-word («Копироват / ь» with the old «Копировать»,
-        // removed by #63). The same padding keeps #63's «Остановить»/
-        // «Сбросить ID» pair on one line.
+        // 12 dp, not the page's `.btn` 18: block 1 of #58 puts two icon pills
+        // side by side on a 361 dp screen — at 18 dp a long label broke mid-word
+        // (measured: shared button 139 dp, label needs ~85 dp). The same padding
+        // keeps #63's «Остановить»/«Сбросить ID» pair on one line.
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
     ) {
         if (icon != null) {

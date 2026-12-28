@@ -17,12 +17,8 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.util.ReflectionHelpers
 
 /**
- * Issue #12 service behavior (PR #26 review): START_STICKY / START_NOT_STICKY,
- * promotion to foreground before the server starts, `stopSelf(startId)` on the
- * notification's Stop button, and `onDestroy` → server stop.
- *
- * The [ServerService.startHttpServer]/[ServerService.stopHttpServer] seams are
- * overridden so no real port is bound — the tests observe the calls instead.
+ * Issue #12 service behavior (PR #26 review): START_STICKY / START_NOT_STICKY, promotion to foreground before the server starts,
+ * `stopSelf(startId)` on the notification's Stop, `onDestroy` → server stop. The start/stop seams are overridden — no real port.
  */
 @RunWith(RobolectricTestRunner::class)
 class ServerServiceTest {

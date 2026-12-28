@@ -27,10 +27,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * Contract tests for the static routes of issue #11: `GET /` serves
- * `assets/index.html`, the `/assets/...` subtree serves static files, traversal
- * and missing files answer `404 not_found`, every answer carries
- * `Cache-Control: no-store`.
+ * Contract tests for the static routes of issue #11: `GET /` serves `assets/index.html`, `/assets/...` serves files, traversal
+ * and missing files → `404 not_found`, every answer carries `Cache-Control: no-store`.
  */
 @RunWith(RobolectricTestRunner::class)
 class StaticHandlerTest {

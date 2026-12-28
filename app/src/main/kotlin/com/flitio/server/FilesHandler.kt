@@ -20,21 +20,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * File listing and download endpoints of spec #1 (issue #11):
- *
- *  - `GET /files` — `{"incoming":[…],"outgoing":[…]}`; empty arrays, never 404;
- *    element: `id, name, dir, size, mime, createdAt, url, direction` (`dir` is
- *    the folder inside `Download/flitio/`, '' at the root — issue #44);
- *  - `GET /files/{id}` — streaming download with mandatory `Content-Length` and
- *    RFC 6266/5987 `Content-Disposition`; `404 {"error":"not_found"}` for an id
- *    outside `^[a-f0-9]{6,32}$`, an unknown id, a hidden file or gone bytes;
- *  - `HEAD /files/{id}` — identical headers, no body;
- *  - `DELETE /files/{id}` — hide from the list (`204`); the file stays on disk
- *    (FR-3b.4/FR-3b.6 — the API never deletes user files).
- *
- * Depends on the [FileStore] interface only (issue #28 §3); every answer and
- * error goes through `respondApiError` (one code → status place, §4).
- * Every response carries `Cache-Control: no-store` (global [installNoStore]).
+ * File endpoints of spec #1 (issue #11): `GET /files` (empty arrays, never 404; `dir` = folder in `Download/flitio/`, #44), `GET|HEAD /files/{id}`
+ * (stream + RFC 6266 disposition, 404 on bad id), `DELETE` = hide only (FR-3b.4/6, never deletes user files).
  */
 fun Routing.filesHandler(repository: FileStore) {
     get("/files") {
@@ -167,10 +154,8 @@ private fun contentTypeFor(mime: String): ContentType =
     }
 
 /**
- * `Content-Disposition: attachment; filename="…"; filename*=UTF-8''<pct>`
- * (issue #11). The extended parameter carries the exact UTF-8 name (Cyrillic,
- * emoji); the plain `filename` is an ASCII-only fallback for legacy clients —
- * non-ASCII, quotes and backslashes become `_` so the quoted string cannot break.
+ * `Content-Disposition: attachment; filename="…"; filename*=UTF-8''<pct>` (issue #11): extended = exact UTF-8 name, plain `filename` = ASCII
+ * fallback (non-ASCII, quotes and backslashes → `_` so the quoted string holds).
  */
 internal fun contentDisposition(fileName: String): String {
     val fallback =
