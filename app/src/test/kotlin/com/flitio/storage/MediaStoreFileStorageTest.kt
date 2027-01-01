@@ -82,6 +82,15 @@ class MediaStoreFileStorageTest {
     }
 
     @Test
+    fun `existingDisplayNamesInDirectory returns empty set when the store has no rows`() {
+        // Same shadow behavior as the _IDs query above: no rows registered → an empty cursor,
+        // never null — "the folder has no file with that name yet".
+        val names = storage.existingDisplayNamesInDirectory(DIRECTORY_RELATIVE_PATH)
+        assertNotNull(names)
+        assertTrue(names!!.isEmpty())
+    }
+
+    @Test
     fun `RELATIVE_PATH primary directory is the real directory name of Environment DOT DIRECTORY_DOWNLOADS`() {
         // Robolectric's shadow never validates RELATIVE_PATH — a wrong primary directory passes silently here and only fails on a
         // real MediaProvider (#34: "Downloads" → 500). Tie the constants to DIRECTORY_DOWNLOADS so a typo fails this test, not the device.

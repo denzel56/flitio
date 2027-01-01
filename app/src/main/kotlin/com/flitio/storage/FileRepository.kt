@@ -8,7 +8,7 @@ import java.io.File
 import java.io.InputStream
 
 /**
- * Facade over the file storage layer (#28 §4): orchestration only — mechanics in [FileSaver], [MetadataStore], [FileNames] and friends; data types are top-level so `server/` never imports this class. Invariants (spec #1): * `<id>__<sanitized-name>` in `Download/flitio/`, `DELETE` only hides, the disk path never comes from a raw user name.
+ * Facade over the file storage layer (#28 §4): orchestration only — mechanics in [FileSaver], [MetadataStore], [FileNames] and friends; data types are top-level so `server/` never imports this class. Invariants (spec #1): * `<sanitized-name>` in `Download/flitio/` (issue #99: no id prefix, so the folder sorts by name in the file manager), `DELETE` only hides, the disk path never comes from a raw user name.
  */
 class FileRepository(
     private val context: Context,

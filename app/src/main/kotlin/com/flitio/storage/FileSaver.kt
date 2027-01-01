@@ -40,19 +40,22 @@ internal class FileSaver(
 
         val id = newId()
 
-        // Disk name is "<id>__<sanitized-name>" (spec #4): reserve room for the id prefix,
-        // the separator and a possible "(N)" collision suffix so the total stays ≤ 255.
-        val nameLimit =
-            FileNames.MAX_FILENAME_LENGTH - id.length - FileNames.DISK_NAME_PREFIX.length - FileNames.SUFFIX_RESERVE
+        // Issue #99 (option a): the on-disk name IS the sanitized display name — no id
+        // prefix, so files in a folder sort by name in the phone's file manager. Reserve
+        // room only for a possible "(N)" collision suffix so the total stays ≤ 255.
+        val nameLimit = FileNames.MAX_FILENAME_LENGTH - FileNames.SUFFIX_RESERVE
         val sanitizedName = FileNames.sanitize(fileName, nameLimit)
 
-        // On collision add (1), (2)… instead of silently overwriting (spec #4).
+        // On collision add (1), (2)… instead of silently overwriting (FR-3b.3).
         // liveIds: only rows that still exist reserve names — a file deleted in
         // a file manager frees its name again (PR #21 review). Uniqueness is
         // per folder (#44): the same name elsewhere never earns a suffix.
+        // takenInStore: real rows of this folder the app has no metadata for (a file
+        // dropped in from a PC) — since issue #99 the disk name carries no id, so
+        // metadata alone cannot see them; null = query failed → metadata only.
         val liveIds = storage.existingIdsInDirectory(DIRECTORY_LIKE_PATTERN)
-        val displayName = uniqueDisplayName(sanitizedName, relativeDir, liveIds)
-        val diskName = "$id${FileNames.DISK_NAME_PREFIX}$displayName"
+        val takenInStore = storage.existingDisplayNamesInDirectory(directoryPath(relativeDir))
+        val displayName = uniqueDisplayName(sanitizedName, relativeDir, liveIds, takenInStore)
 
         // Insert as IS_PENDING=1, write the content, then clear the flag (Android docs:
         // only the owner sees a pending file, the flag must be cleared after writing).
@@ -60,7 +63,7 @@ internal class FileSaver(
         // write and is recorded by markComplete.
         val stored =
             storage.insertPending(
-                displayName = diskName,
+                displayName = displayName,
                 relativePath = directoryPath(relativeDir),
                 size = contentLength ?: 0L,
             ) ?: throw FileRepository.FileSaveException.FileInsertFailed()
@@ -115,10 +118,12 @@ internal class FileSaver(
         displayName: String,
     ): File {
         val id = newId()
-        val nameLimit = FileNames.MAX_FILENAME_LENGTH - id.length - FileNames.DISK_NAME_PREFIX.length
+        // The cache copy is never user-visible (issue #99): the id prefix stays here only
+        // so two staged copies of the same name cannot overwrite each other in the cache.
+        val nameLimit = FileNames.MAX_FILENAME_LENGTH - id.length - CACHE_NAME_SEPARATOR.length
         val name = FileNames.sanitize(displayName, nameLimit)
         val dir = File(context.cacheDir, "outgoing").apply { mkdirs() }
-        val target = File(dir, "$id${FileNames.DISK_NAME_PREFIX}$name")
+        val target = File(dir, "$id$CACHE_NAME_SEPARATOR$name")
 
         val input =
             storage.openInput(source)
@@ -160,25 +165,30 @@ internal class FileSaver(
     }
 
     /**
-     * Whether a display name is taken **in the same folder** (#44: `Книга 1/01.mp3` vs `Книга 2/01.mp3` don't collide) by a file whose MediaStore row still exists (hidden count, deleted free their name); [liveIds] == null = every name taken.
-     * Metadata is the authoritative list — MediaStore can't query display names (on disk it's `<id>__<name>`).
+     * Whether a display name is taken **in the same folder** (#44: `Книга 1/01.mp3` vs `Книга 2/01.mp3` don't collide): by a file
+     * whose MediaStore row still exists (hidden count, deleted free their name) — [liveIds] == null = every metadata name taken —
+     * **or** by any real file of that folder, [takenInStore] (issue #99): a foreign row has no metadata record, and since the disk
+     * name carries no id the store is the only place that sees it; [takenInStore] == null = the query failed, metadata decides.
      */
     private fun isDisplayNameTaken(
         displayName: String,
         dir: String,
         liveIds: Set<Long>?,
+        takenInStore: Set<String>?,
     ): Boolean =
-        metadata.activeIds().any { id ->
-            val meta = metadata.get(id) ?: return@any false
-            meta.dir == dir && meta.name == displayName && (liveIds == null || meta.mediaStoreId in liveIds)
-        }
+        takenInStore?.contains(displayName) == true ||
+            metadata.activeIds().any { id ->
+                val meta = metadata.get(id) ?: return@any false
+                meta.dir == dir && meta.name == displayName && (liveIds == null || meta.mediaStoreId in liveIds)
+            }
 
-    /** Free display name: [baseName], or "(1)", "(2)"… on collision (spec #4). */
+    /** Free display name: [baseName], or "(1)", "(2)"… on collision (FR-3b.3). */
     private fun uniqueDisplayName(
         baseName: String,
         dir: String,
         liveIds: Set<Long>?,
-    ): String = FileNames.unique(baseName) { candidate -> isDisplayNameTaken(candidate, dir, liveIds) }
+        takenInStore: Set<String>?,
+    ): String = FileNames.unique(baseName) { candidate -> isDisplayNameTaken(candidate, dir, liveIds, takenInStore) }
 
     /** `Download/flitio` or `Download/flitio/<sub…>` — the MediaStore RELATIVE_PATH (issue #44). */
     private fun directoryPath(relativeDir: String): String =
@@ -208,4 +218,9 @@ internal class FileSaver(
      * [FileStore.FILE_ID_PATTERN], so every `url` from `POST /upload` stays fetchable.
      */
     private fun newId(): String = UUID.randomUUID().toString().replace("-", "")
+
+    private companion object {
+        /** Separator inside a cache-only file name (`<id>__<name>`), issue #99 — never used for `Download/flitio/`. */
+        const val CACHE_NAME_SEPARATOR = "__"
+    }
 }

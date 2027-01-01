@@ -53,6 +53,14 @@ interface FileStorage {
     fun existingIdsInDirectory(relativePathPattern: String): Set<Long>?
 
     /**
+     * `DISPLAY_NAME`s of the rows currently present in the **exact** directory [relativePath] (the same value [insertPending] writes;
+     * a trailing "/" is tolerated) — subfolders never leak into the result. It is what makes "never overwrite a file we did not create"
+     * work for files the app has no metadata for (issue #99, FR-3b.3). Null when the query itself fails — the caller falls back to
+     * metadata only.
+     */
+    fun existingDisplayNamesInDirectory(relativePath: String): Set<String>?
+
+    /**
      * A freshly inserted row: its content URI and the store's numeric _ID.
      */
     data class StoredFile(

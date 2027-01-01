@@ -2,13 +2,11 @@ package com.flitio.storage
 
 /**
  * Filename sanitization and collision resolution (#28 §4) — extracted from `FileRepository` for unit tests ([FileNamesTest]).
- * The sanitized name is the user-visible part of `<id>__<sanitized-name>` (spec #4); `maxLength` accounts for prefix + suffix.
+ * The sanitized name *is* the on-disk name in `Download/flitio/` (spec #1 FR-3b.3, issue #99: no id prefix — it must sort by name in
+ * the file manager); `maxLength` accounts for the collision suffix only.
  */
 internal object FileNames {
     const val MAX_FILENAME_LENGTH = 255
-
-    /** `"<id>" + DISK_NAME_PREFIX + "<name>"` — the on-disk name shape (spec #4). */
-    const val DISK_NAME_PREFIX = "__"
 
     /** Room for the " (999)" collision suffix inside [MAX_FILENAME_LENGTH]. */
     const val SUFFIX_RESERVE = 8
