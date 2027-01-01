@@ -225,6 +225,9 @@ class FileRepositoryTest {
         // Should be truncated but keep extension
         assertTrue(metadata!!.name.length <= 255)
         assertTrue(metadata!!.name.endsWith(".txt"))
+        // The disk name has to fit the filesystem limit by itself (issue #99: no id prefix
+        // to hide behind) — room is reserved for a possible "(N)" suffix too.
+        assertTrue(storage.displayName(fileRepository.getFileUri(savedId)!!)!!.length <= 255)
     }
 
     @Test
@@ -311,11 +314,11 @@ class FileRepositoryTest {
         assertTrue(visible.any { it.id == id1 })
         assertTrue(visible.any { it.id == id2 })
 
-        // Distinct disk names: <id>__<name>
+        // Distinct disk names: the display name itself, no id prefix (issue #99)
         val uri1 = fileRepository.getFileUri(id1)!!
         val uri2 = fileRepository.getFileUri(id2)!!
-        assertEquals("${id1}__duplicate.txt", storage.displayName(uri1))
-        assertEquals("${id2}__duplicate(1).txt", storage.displayName(uri2))
+        assertEquals("duplicate.txt", storage.displayName(uri1))
+        assertEquals("duplicate(1).txt", storage.displayName(uri2))
 
         // The first upload's content is intact — no silent overwrite
         assertArrayEquals("first".toByteArray(), storage.contentOf(uri1))
@@ -324,7 +327,7 @@ class FileRepositoryTest {
     }
 
     @Test
-    fun `disk file name passed to the store is id__sanitized-name`() {
+    fun `disk file name passed to the store is the sanitized name without an id prefix`() {
         val fileContent = "content"
 
         val savedId =
@@ -335,8 +338,50 @@ class FileRepositoryTest {
             )
 
         val uri = fileRepository.getFileUri(savedId)!!
-        assertEquals("${savedId}__prefixed.txt", storage.displayName(uri))
+        // Issue #99 (option a): on disk the file is exactly the display name from the
+        // app's list — the id↔file link lives in metadata (mediaStoreId), not in the name.
+        assertEquals("prefixed.txt", storage.displayName(uri))
         assertEquals("Download/flitio", storage.relativePath(uri))
+    }
+
+    @Test
+    fun `a foreign file in the folder is never overwritten - the upload earns a suffix`() {
+        // A file the app has no metadata record for: dropped into Download/flitio from a PC
+        // (issue #99). Without the id prefix it shares its name with what the app writes.
+        val foreignUri = storage.addForeignFile("report.txt", "Download/flitio", "foreign".toByteArray())
+
+        val savedId =
+            fileRepository.saveFile(
+                fileName = "report.txt",
+                contentLength = 3L,
+                inputStream = inputStreamOf("own"),
+            )
+
+        // Metadata sees no collision (no record for the foreign file) — the store does
+        assertEquals("report(1).txt", fileRepository.getFileMetadata(savedId)!!.name)
+        assertEquals("report(1).txt", storage.displayName(fileRepository.getFileUri(savedId)!!))
+
+        // The foreign file stays untouched: bytes intact and it never enters the app's list
+        // (no metadata record is written for a row we did not create)
+        assertArrayEquals("foreign".toByteArray(), storage.contentOf(foreignUri))
+        assertEquals(listOf(savedId), fileRepository.getVisibleFiles().map { it.id })
+    }
+
+    @Test
+    fun `a name query failure falls back to metadata and the upload still lands`() {
+        // Both store queries fail (device edge): uniqueness is decided by metadata alone —
+        // the upload is never blocked by an unavailable query.
+        storage.failQueries = true
+
+        val savedId =
+            fileRepository.saveFile(
+                fileName = "keep.txt",
+                contentLength = 3L,
+                inputStream = inputStreamOf("abc"),
+            )
+
+        assertEquals("keep.txt", fileRepository.getFileMetadata(savedId)!!.name)
+        assertArrayEquals("abc".toByteArray(), storage.contentOf(fileRepository.getFileUri(savedId)!!))
     }
 
     @Test

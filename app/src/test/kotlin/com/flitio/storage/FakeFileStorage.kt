@@ -110,7 +110,35 @@ class FakeFileStorage : FileStorage {
         return entries.filterValues { it.relativePath.startsWith(prefix) }.keys.toSet()
     }
 
+    @Synchronized
+    override fun existingDisplayNamesInDirectory(relativePath: String): Set<String>? {
+        if (failQueries) return null
+        // Exact folder, trailing "/" tolerated — same rule as the production impl (issue #99).
+        val wanted = relativePath.trimEnd('/')
+        return entries
+            .filterValues { it.relativePath.trimEnd('/') == wanted }
+            .values
+            .map { it.displayName }
+            .toSet()
+    }
+
     // ---------------------------------------------------------------- test helpers
+
+    /**
+     * Seed a file the app does not know about — created in a file manager or dropped in from a PC:
+     * a real store row with **no** metadata record (issue #99's foreign-name case). Not journaled
+     * in [callLog], it is setup, not an operation.
+     */
+    @Synchronized
+    fun addForeignFile(
+        displayName: String,
+        relativePath: String,
+        content: ByteArray = ByteArray(0),
+    ): Uri {
+        val id = nextId++
+        entries[id] = Entry(displayName, relativePath, content.size.toLong(), pending = false, content)
+        return uriFor(id)
+    }
 
     /** Provide the content of an external source URI (e.g. an OpenDocument result). */
     @Synchronized

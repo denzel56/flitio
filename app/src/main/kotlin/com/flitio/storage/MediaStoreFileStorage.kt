@@ -96,6 +96,39 @@ class MediaStoreFileStorage(
             null
         }
 
+    override fun existingDisplayNamesInDirectory(relativePath: String): Set<String>? =
+        try {
+            // LIKE over-matches on purpose ("_" and "%" in a folder name, an optional trailing
+            // "/", sibling folders sharing the prefix): every row is re-checked against the
+            // exact path below, so an over-match can only cost a comparison, never a name.
+            contentResolver
+                .query(
+                    MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                    arrayOf(MediaStore.Downloads.DISPLAY_NAME, MediaStore.Downloads.RELATIVE_PATH),
+                    "${MediaStore.Downloads.RELATIVE_PATH} LIKE ?",
+                    arrayOf("$relativePath%"),
+                    null,
+                )?.use { cursor ->
+                    val nameColumn = cursor.getColumnIndexOrThrow(MediaStore.Downloads.DISPLAY_NAME)
+                    val pathColumn = cursor.getColumnIndexOrThrow(MediaStore.Downloads.RELATIVE_PATH)
+                    val target = normalizeRelativePath(relativePath)
+                    val names = mutableSetOf<String>()
+                    while (cursor.moveToNext()) {
+                        val rowPath = cursor.getString(pathColumn) ?: continue
+                        if (normalizeRelativePath(rowPath) == target) {
+                            names.add(cursor.getString(nameColumn))
+                        }
+                    }
+                    names
+                }
+        } catch (e: Exception) {
+            android.util.Log.w(TAG, "Failed to list display names in $relativePath", e)
+            null
+        }
+
+    /** "Download/flitio/" == "Download/flitio" — MediaProvider keeps the trailing slash on directories. */
+    private fun normalizeRelativePath(path: String): String = path.trimEnd('/')
+
     companion object {
         private const val TAG = "MediaStoreFileStorage"
     }
